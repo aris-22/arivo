@@ -2,20 +2,37 @@
 
 Aplikasi pencatatan keuangan pribadi: web statis (tanpa build), data di browser, sinkron opsional ke Google Sheets milik sendiri, dan draf otomatis dari email bank. Rincian API ada di [docs/API.md](docs/API.md).
 
+**Alamat aplikasi:** https://aris-22.github.io/arivo/
+
+## Mulai pakai di perangkat baru
+1. Buka alamat di atas. Di iPhone/iPad: Safari > Bagikan > Tambah ke Layar Utama.
+2. **Home** > **Sinkron Google Sheets & email bank**.
+3. Isi alamat web app (Apps Script > Deploy > Manage deployments) dan kunci API (Project Settings > Script Properties > `KUNCI`).
+4. **Simpan dan sinkronkan**. Sambungan disimpan per perangkat.
+
+## Status pemasangan (26 Des 2026)
+- Kode: repo `aris-22/arivo`, terbit lewat GitHub Pages dari branch `main`.
+- Data: Google Sheet **Arivo** di folder Drive **Arivo**, dengan proyek Apps Script menempel pada sheet itu.
+- Web app sudah di-deploy (versi 1); `scanEmail` berjalan tiap jam. Email sebelum tanggal pemasangan diabaikan.
+- Sinkron dari aplikasi sudah berhasil. Draf dari email bank belum diuji dengan email baru.
+- Aturan kategori pribadi ditambahkan di tab `aturan`, bukan di kode.
+
 ## Fitur
 | Bagian | Isi |
 |---|---|
-| Beranda | Ringkasan dan insight periode berjalan |
+| Home | Ringkasan dan insight periode berjalan |
 | Catat (+) | Keluar, Masuk, Tabung, Transfer, Sesuaikan saldo; biaya admin; saran dari riwayat |
 | Tombol cepat | KRL, LRT, parkir stasiun dibayar e-Money, bisa diurungkan |
 | Impor screenshot | Riwayat GoPay dan e-Money (Livin'), dibaca di perangkat |
 | Tempel teks | Isi form dari teks notifikasi atau screenshot |
 | Draf email bank | BTN dan BNI, dicek dulu baru disimpan |
-| Tagihan | Sekali atau bulanan, tombol Bayar, pengingat Google Calendar |
-| Anggaran dan target | Total, per kelompok, per kategori, target tabungan |
-| Laporan | Per periode gajian (default tanggal 30) atau bulan kalender |
+| Bills | Sekali atau bulanan, tombol Bayar, pengingat Google Calendar |
+| Budget | Total, per kelompok, per kategori, target tabungan |
+| Reports | Per periode gajian (default tanggal 30) atau bulan kalender |
 | Impor dan ekspor | CSV, Excel, cadangan JSON |
 | Tampilan | Tema gelap dan terang, sembunyikan nominal, logo bank/merchant sendiri |
+
+Menu dan judul halaman memakai bahasa Inggris; tombol, isian, dan penjelasan berbahasa Indonesia.
 
 ## Susunan berkas
 | Berkas | Tugas |
@@ -42,14 +59,20 @@ Aturan hitung: transfer memindahkan saldo dan bukan pengeluaran; `save` (tabunga
 4. Pilih fungsi `setup`, klik Run, setujui izin (baca Gmail, ubah spreadsheet ini, jalan berkala).
 5. Buka Execution log, salin **kunci API**.
 6. Deploy > New deployment > Web app. Execute as: **Me**. Who has access: **Anyone**. Salin alamat `/exec`.
-7. Di aplikasi: Beranda > **Sinkron Google Sheets & email bank**, isi alamat dan kunci.
+7. Di aplikasi: Home > **Sinkron Google Sheets & email bank**, isi alamat dan kunci.
 
 Sinkron berjalan saat aplikasi dibuka, saat kembali ke aplikasi, beberapa detik setelah perubahan, dan lewat tombol. Email diperiksa otomatis tiap jam.
 
 Setelah `Code.gs` diperbarui: Deploy > Manage deployments > edit > Version: New version (alamat tetap).
 
+Jika muncul peringatan "aplikasi belum diverifikasi" saat memberi izin: itu skrip milik sendiri; pilih Lanjutan.
+
 ## Pasang: web (GitHub Pages)
-Unggah semua berkas ke repo, lalu Settings > Pages > Deploy from a branch. Di iPhone/iPad: buka di Safari > Bagikan > Tambah ke Layar Utama.
+Unggah semua berkas ke repo publik, lalu Settings > Pages > Deploy from a branch > `main` / root.
+
+## Memperbarui
+- **Tampilan/aplikasi:** push ke `main`; GitHub Pages terbit ulang sendiri dalam beberapa menit, lalu muat ulang aplikasi.
+- **Skrip:** tempel `Code.gs` baru di Apps Script, lalu Deploy versi baru (lihat di atas). Data tidak berubah.
 Pratinjau di claude.ai tidak bisa menyambung ke Google Sheets; sinkron hanya jalan di halaman yang sudah di-deploy.
 
 ## Keamanan dan privasi
@@ -73,6 +96,16 @@ Pratinjau di claude.ai tidak bisa menyambung ke Google Sheets; sinkron hanya jal
 - Jenis email BTN baru yang punya tanggal dan nominal tetap masuk sebagai draf bertanda "cek semuanya".
 
 **Menambah bank:** tambah satu baris di `BANKS` (alamat pengirim dan fungsi parser) di `Code.gs`, fungsi parser mengembalikan daftar draf seperti `parseBni_`, lalu deploy versi baru.
+
+## Masalah umum
+| Gejala | Periksa |
+|---|---|
+| Sinkron gagal | Alamat berakhiran `/exec`, kunci sama persis, akses web app **Anyone** |
+| Draf email tidak muncul | Email bertanggal setelah `MULAI`; tekan **Periksa email bank sekarang**; lihat Apps Script > Executions |
+| Perubahan aplikasi belum tampak | Tunggu build Pages, lalu muat ulang |
+
+## Mencatat lewat asisten
+Skill Claude `arivo` mencatat transaksi sebagai draf di Google Sheet (bila sudah disimpan di akun Claude). Tidak memerlukan kunci API.
 
 ## Batasan
 - GoPay dan ShopeePay tidak mengirim email per transaksi: pakai screenshot atau catat manual.

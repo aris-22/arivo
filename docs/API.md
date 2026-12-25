@@ -1,7 +1,7 @@
 # API Arivo
 
 Satu alamat: web app Apps Script (`https://script.google.com/macros/s/<ID>/exec`).
-`GET` hanya memastikan server hidup. Semua data lewat `POST` berisi JSON, `Content-Type: text/plain`.
+`GET` hanya memastikan server hidup (balasan `{"ok":true,"app":"arivo"}`). Semua data lewat `POST` berisi JSON, `Content-Type: text/plain`.
 
 ```json
 { "key": "<KUNCI>", "action": "pull" }
