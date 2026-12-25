@@ -1,0 +1,840 @@
+(async function () {
+  const $ = id => document.getElementById(id);
+  try { window.PRIVATE = localStorage.getItem('bukukas-privacy') === '1'; } catch (e) {}
+  const rp = n => window.PRIVATE ? 'Rp•••' : (n < 0 ? '-' : '') + 'Rp' + Math.abs(n).toLocaleString('id-ID');
+  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  let payday = 30, byPayday = true;
+  try { payday = Number(localStorage.getItem('bukukas-payday')) || 30; byPayday = localStorage.getItem('bukukas-calendar') !== '1'; } catch (e) {}
+  const cut = () => byPayday ? payday : 1;
+  const thisPeriod = () => Ledger.periodOf(today(), cut());
+  const dmy = d => new Date(d + 'T00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  const rangeText = m => { const r = Ledger.periodRange(m, cut()); return `${dmy(r.start)} – ${dmy(r.end)}`; };
+  const TYPES = { expense: 'Keluar', income: 'Masuk', transfer: 'Transfer', save: 'Tabung', adjust: 'Sesuaikan' };
+  const SEED_ACCOUNTS = ['BTN', 'GoPay', 'Sea Bank', 'Cash'];
+  // Daftar kategori persis seperti di Finku (26 Des 2026). Kelompok dipakai di laporan.
+  const EXPENSE_GROUPS = {
+    'Food & Beverage': 'Food & Beverage|Restaurant|Food delivery|Coffee Shop|Fast Food|Alcoholic Beverages|Bakery & Cake Shop|Jajan',
+    'Transportation': 'Transportation|Online Ride|Public Transportation|Parking Fee|Fuel|Vehicle Maintenance|Toll Fee',
+    'Household Needs': 'Household Needs|Monthly Groceries|Bathroom Supplies|Kitchen Supplies|Home Services|Home Furnishings',
+    'Bills & Utilities': 'Bills & Utilities|Phone, Mobile & Internet|Electricity|Water|Rent',
+    'Pets': 'Pets|Pet Food Supply|Pet Care|Veterinarian',
+    'Family': 'Family|Parents|Spouse|Children|Siblings & Friends',
+    'Shopping': 'Shopping|Clothing|Electronics|Accessories|Skincare|E-Cigarettes & Vape',
+    'Health & Sports': 'Health & Sports|Doctor|Pharmacy|Insurance|Sports|Salon',
+    'Donations & Gifts': 'Donations & Gifts|Donation|Gift',
+    'Travel': 'Travel|Tickets|Accommodation|Vehicle Rental',
+    'Entertainment': 'Entertainment|Subscription (Netflix, Disney, Vidio)|Movie Tickets|Game Vouchers',
+    'Education': 'Education|Books|Online Course|Online Webinar',
+    'Loans': 'Loans|Credit Card|Online Loan|Vehicle Installment|Home Installment',
+    'Investment': 'Investment|Gold|Mutual Fund|Stocks|Crypto',
+    'Business': 'Business|Marketing|Goods Delivery|Product Supply',
+    'Other Financial Expenses': 'Other Financial Expenses|Admin Fees|Cash Withdrawal|E-Wallet Top Up|Tax Payment|Emergency Fund',
+    'Other Services': 'Other Services|Electronics Repair|Printing|Other Subscriptions|Logistics',
+    'Others': 'Others'
+  };
+  // Yang tersering dipakai diurutkan lebih dulu
+  const FREQUENT = ['Food & Beverage', 'Jajan', 'Online Ride', 'Parents', 'Monthly Groceries', 'Coffee Shop', 'Admin Fees', 'Home Furnishings'];
+  const SEED_CATS = [
+    ...Object.entries(EXPENSE_GROUPS).flatMap(([grp, names]) => names.split('|').map(name => ({ name, grp, kind: 'expense' })))
+      .map((c, i) => ({ ...c, sort: FREQUENT.includes(c.name) ? FREQUENT.indexOf(c.name) : 100 + i })),
+    ...['Salary', 'Bonus', 'Pocket Money', 'Additional Income', 'Business', 'Investment', 'Gift', 'Loans', 'Incoming Transfer']
+      .map((name, sort) => ({ name, grp: name, sort, kind: 'income' }))
+  ];
+  // Sambungan ke Google Sheets (alamat web app dan kunci) disimpan di perangkat ini saja
+  const loadJson = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+  const keepJson = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch (e) {} };
+  const loadSync = () => loadJson('bukukas-sync');
+  let changed = null;
+  let plan = null, ux = null, home = null, extra = null, back = 'home';
+  let db = { accounts: [], categories: [], transactions: [], bills: [], budgets: [], goals: [] }, type = 'expense', editing = null, store;
+
+  const seedRows = () => ({
+    accounts: SEED_ACCOUNTS.map((name, i) => ({ name, opening: 0, sort: i })),
+    categories: SEED_CATS.map(c => ({ ...c }))
+  });
+
+  const localStore = {
+    async load() {
+      let d = null;
+      try { d = JSON.parse(localStorage.getItem('bukukas')); } catch (e) {}
+      if (d) { // lengkapi kategori pada data demo lama tanpa mengubah id
+        const RENAME = { 'income:Gaji': 'Salary', 'income:Lainnya': 'Additional Income', 'expense:Lainnya': 'Others' };
+        d.categories.forEach(c => { c.name = RENAME[c.kind + ':' + c.name] || c.name; if (c.grp === 'Lainnya') c.grp = 'Others'; });
+        d.bills = d.bills || [];
+        d.budgets = d.budgets || [];
+        d.goals = d.goals || [];
+        d.removed = d.removed || []; // kategori bawaan yang sudah diubah atau dihapus
+        SEED_CATS.filter(sc => !d.removed.includes(sc.kind + ':' + sc.name)).forEach(sc => {
+          const c = d.categories.find(x => x.kind === sc.kind && x.name === sc.name);
+          if (c) Object.assign(c, sc); else d.categories.push({ ...sc, id: crypto.randomUUID() });
+        });
+        return d;
+      }
+      const s = seedRows(), withId = r => ({ ...r, id: crypto.randomUUID() });
+      return { accounts: s.accounts.map(withId), categories: s.categories.map(withId), transactions: [], bills: [], budgets: [], goals: [] };
+    },
+    persist() { try { localStorage.setItem('bukukas', JSON.stringify(db)); } catch (e) {} if (changed) changed(); },
+    async save(t) {
+      if (!t.id) t.id = crypto.randomUUID();
+      db.transactions = db.transactions.filter(x => x.id !== t.id).concat(t); this.persist();
+    },
+    async saveMany(list) { db.transactions = db.transactions.concat(list); this.persist(); },
+    async removeMany(ids) { const gone = new Set(ids); db.transactions = db.transactions.filter(x => !gone.has(x.id)); this.persist(); },
+    async addAccount(a) { a.id = crypto.randomUUID(); db.accounts.push(a); this.persist(); },
+    async addCategory(c) { c.id = crypto.randomUUID(); db.categories.push(c); this.persist(); return c.id; },
+    async remove(id) { db.transactions = db.transactions.filter(x => x.id !== id); this.persist(); },
+    async saveRow(table, row) {
+      if (!row.id) row.id = crypto.randomUUID();
+      const i = db[table].findIndex(x => x.id === row.id);
+      if (i < 0) db[table].push(row); else db[table][i] = row;
+      this.persist();
+    },
+    async removeRow(table, id) {
+      db[table] = db[table].filter(x => x.id !== id);
+      if (table === 'goals') db.transactions.forEach(t => { if (t.goal_id === id) t.goal_id = null; });
+      this.persist();
+    },
+    async rename(table, id, name) {
+      const row = db[table].find(r => r.id === id);
+      if (table === 'categories') {
+        (db.removed = db.removed || []).push(row.kind + ':' + row.name);
+        db.budgets.forEach(b => { if (b.scope === 'category' && b.name === row.name) b.name = name; });
+        if (row.grp === row.name && row.kind === 'income') row.grp = name;
+      }
+      row.name = name; this.persist();
+    },
+    async drop(table, id, to) {
+      const row = db[table].find(r => r.id === id);
+      if (table === 'accounts') {
+        db.transactions.forEach(t => { if (t.account_id === id) t.account_id = to; if (t.to_account_id === id) t.to_account_id = to; });
+        db.transactions = db.transactions.filter(t => !(t.type === 'transfer' && t.account_id === t.to_account_id));
+        db.bills.forEach(b => { if (b.account_id === id) b.account_id = to; });
+        const target = db.accounts.find(a => a.id === to); if (target) target.opening += row.opening || 0;
+      } else {
+        db.transactions.forEach(t => { if (t.category_id === id) t.category_id = to; });
+        db.bills.forEach(b => { if (b.category_id === id) b.category_id = to; });
+        (db.removed = db.removed || []).push(row.kind + ':' + row.name);
+        db.budgets = db.budgets.filter(b => !(b.scope === 'category' && b.name === row.name));
+      }
+      db[table] = db[table].filter(r => r.id !== id); this.persist();
+    },
+    async saveBill(b) {
+      if (!b.id) b.id = crypto.randomUUID();
+      db.bills = db.bills.filter(x => x.id !== b.id).concat(b); this.persist();
+    },
+    async removeBill(id) {
+      db.bills = db.bills.filter(x => x.id !== id);
+      db.transactions.forEach(t => { if (t.bill_id === id) t.bill_id = t.bill_month = null; }); this.persist();
+    }
+  };
+
+  const opt = (sel, rows) => sel.replaceChildren(...rows.map(r => new Option(r.name, r.id)));
+  const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls || ''; e.textContent = text || ''; return e; };
+
+  function fillCategories(kind) {
+    const list = db.categories.filter(c => c.kind === kind).sort((a, b) => a.sort - b.sort);
+    const used = new Map();
+    db.transactions.filter(t => t.type === kind).forEach(t => used.set(t.category_id, (used.get(t.category_id) || 0) + 1));
+    const top = [...list].sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0) || a.sort - b.sort).slice(0, 8);
+    const group = (label, rows) => { const g = document.createElement('optgroup'); g.label = label; g.append(...rows.map(c => new Option(c.name, c.id))); return g; };
+    const rest = list.filter(c => !top.includes(c)), groups = [...new Set(rest.map(c => c.grp))];
+    $('category').replaceChildren(group('Sering dipakai', top), ...groups.map(n => group(n, rest.filter(c => c.grp === n))), new Option('+ Kategori baru', 'new'));
+    $('newCatLabel').classList.add('hide');
+  }
+
+  // Saran isi cepat dari riwayat: pasangan vendor + kategori yang paling sering, dengan nominal yang biasa
+  let past = null; // riwayat Finku (mode demo) cukup diurai sekali
+  const history = () => {
+    if (window.FINKU && !past) past = Charts.finku(db).transactions;
+    return db.transactions.concat(db.transactions.some(t => t.demo) ? [] : past || []);
+  };
+  function suggest() {
+    const box = $('suggest'), q = $('vendor').value.trim().toLowerCase(), typed = Ledger.parseAmount($('amount').value.trim());
+    const groups = new Map();
+    if (!editing && (type === 'expense' || type === 'income')) history().filter(t => t.type === type && t.vendor && t.vendor.toLowerCase().includes(q)).forEach(t => {
+      const key = t.vendor.toLowerCase() + '|' + t.category_id;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(t);
+    });
+    const today_ = new Date(today()).getDay();
+    const list = [...groups.values()].map(rows => {
+      const amounts = rows.map(t => t.amount).sort((a, b) => a - b), last = rows.reduce((a, b) => b.date > a.date ? b : a);
+      const amount = amounts[Math.floor((amounts.length - 1) / 2)];
+      // sering dipakai, ditambah sedikit bobot untuk hari yang sama dalam seminggu
+      let score = rows.length + rows.filter(t => new Date(t.date).getDay() === today_).length;
+      if (typed && Math.abs(amount - typed) <= typed * .25) score += 1000;
+      return { last, amount, score };
+    }).sort((a, b) => b.score - a.score || b.last.date.localeCompare(a.last.date)).slice(0, 6);
+    box.replaceChildren(...list.map(({ last, amount }) => {
+      const c = db.categories.find(x => x.id === last.category_id) || {}, b = el('button', 'chip');
+      b.type = 'button'; b.append(el('span', '', `${Charts.icon(c.name, c.grp)} ${last.vendor}`), el('span', 'mute', rp(amount)));
+      b.onclick = () => {
+        $('vendor').value = last.vendor; $('category').value = last.category_id; $('newCatLabel').classList.add('hide');
+        if (db.accounts.some(a => a.id === last.account_id)) $('account').value = last.account_id;
+        if (!$('amount').value.trim()) $('amount').value = amount.toLocaleString('id-ID');
+        plan.hint();
+        $('msg').textContent = '';
+      };
+      return b;
+    }));
+    $('suggestWrap').classList.toggle('hide', !list.length);
+  }
+
+  function setType(t) {
+    type = t; $('form').dataset.type = t;
+    [...$('types').children].forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    document.querySelectorAll('.f-transfer').forEach(e => e.classList.toggle('hide', t !== 'transfer'));
+    document.querySelectorAll('.f-save').forEach(e => e.classList.toggle('hide', t !== 'save'));
+    document.querySelectorAll('.f-cat').forEach(e => e.classList.toggle('hide', t !== 'expense' && t !== 'income'));
+    $('amtLabel').textContent = t === 'adjust' ? 'Saldo sebenarnya sekarang (Rp)' : 'Nominal (Rp)';
+    fillCategories(t);
+    suggest();
+    if (plan) plan.hint();
+  }
+
+  const tagList = text => [...new Set(text.split(',').map(x => x.trim().replace(/^#/, '').toLowerCase()).filter(Boolean))].slice(0, 8);
+  const allTags = () => [...new Set(db.transactions.flatMap(t => t.tags || []))].sort();
+  const chip = (text, on, run) => { const b = el('button', on ? 'on' : '', text); b.type = 'button'; b.setAttribute('aria-pressed', on); b.onclick = run; return b; };
+  function tagPick() {
+    const mine = tagList($('tags').value);
+    $('tagPick').replaceChildren(...allTags().map(tag => chip('#' + tag, mine.includes(tag), () => {
+      $('tags').value = (mine.includes(tag) ? mine.filter(x => x !== tag) : mine.concat(tag)).join(', '); tagPick();
+    })));
+  }
+  function tagFilter() {
+    const q = $('search').value.trim().toLowerCase();
+    $('tagFilter').replaceChildren(...allTags().map(tag => chip('#' + tag, q === '#' + tag, () => { $('search').value = q === '#' + tag ? '' : '#' + tag; render(); })));
+  }
+
+  function reset() {
+    $('tags').value = '';
+    editing = null; $('vendor').value = $('amount').value = $('note').value = $('fee').value = '';
+    $('date').value = today(); $('formTitle').textContent = 'New Transaction';
+    $('del').classList.add('hide'); $('cancel').classList.add('hide'); $('del').textContent = 'Hapus';
+    [...$('types').children].forEach(b => b.disabled = false);
+    $('feeWrap').classList.remove('hide'); tagPick();
+    setType(type === 'adjust' ? 'expense' : type);
+  }
+
+  function edit(t) {
+    show('add'); reset(); editing = t; setType(t.type); suggest();
+    $('date').value = t.date; $('account').value = t.account_id; $('to').value = t.to_account_id || $('to').value;
+    $('vendor').value = t.vendor || ''; $('category').value = t.category_id || ''; $('note').value = t.note || ''; $('tags').value = (t.tags || []).join(', '); tagPick();
+    // Penyesuaian diedit sebagai selisih, bukan saldo
+    $('amount').value = t.type === 'save' ? Math.abs(t.amount) : t.amount;
+    if (t.type === 'save') { $('goal').value = t.goal_id || ''; $('saveDir').value = t.amount < 0 ? 'out' : 'in'; }
+    $('feeWrap').classList.add('hide'); plan.hint(); if (t.type === 'adjust') $('amtLabel').textContent = 'Selisih penyesuaian (Rp)';
+    [...$('types').children].forEach(b => b.disabled = true);
+    $('formTitle').textContent = 'Edit Transaction'; $('del').classList.remove('hide'); $('cancel').classList.remove('hide');
+  }
+
+  function txRow(t) {
+    const name = (list, id) => (list.find(x => x.id === id) || {}).name || '';
+    const goalName = id => name(db.goals, id) || 'Tabungan';
+    const acc = name(db.accounts, t.account_id);
+    const title = t.type === 'transfer' ? `${acc} → ${name(db.accounts, t.to_account_id)}`
+      : t.type === 'adjust' ? 'Penyesuaian saldo' : t.type === 'save' ? `${t.amount < 0 ? 'Tarik dari' : 'Setor ke'} ${goalName(t.goal_id)}` : (t.vendor || name(db.categories, t.category_id));
+    const sub = [t.date.slice(8) + '/' + t.date.slice(5, 7), t.type === 'transfer' ? 'Transfer' : t.type === 'save' ? `Tabungan · ${acc}` : acc, name(db.categories, t.category_id), t.note, ...(t.tags || []).map(x => '#' + x)].filter(Boolean).join(' · ');
+    const row = el('div', 'row'), left = el('div');
+    left.append(el('div', '', title), el('div', 'mute', sub));
+    const minus = t.type === 'expense' || t.amount < 0;
+    const cls = t.type === 'transfer' || t.type === 'save' ? 'mute' : minus ? 'out' : 'in';
+    const c = db.categories.find(x => x.id === t.category_id) || {}, who = el('div', 'who');
+    who.append((t.type === 'expense' || t.type === 'income') && Brand.badge(t.vendor) || el('span', 'tile', t.type === 'transfer' ? '🔁' : t.type === 'save' ? '🎯' : t.type === 'adjust' ? '✏️' : Charts.icon(c.name, c.grp)), left);
+    row.append(who, el('div', cls + ' num', (t.type === 'transfer' || t.type === 'save' ? '' : minus ? '-' : '+') + rp(Math.abs(t.amount))));
+    row.onclick = () => edit(t); return ux.swipe(row, t);
+  }
+
+  function render() {
+    const bal = Ledger.balances(db.accounts, db.transactions);
+    $('total').textContent = rp(Object.values(bal).reduce((a, b) => a + b, 0));
+    $('balances').replaceChildren(...db.accounts.map(a => {
+      const c = el('div', 'card'), head = el('div', 'accHead'); head.append(Brand.badge(a.name, true), el('div', 'mute', a.name)); c.append(head, el('div', 'big', rp(bal[a.id]))); return c;
+    }));
+    const m = $('month').value || thisPeriod(), txs = db.transactions.map(t => ({ ...t, period: Ledger.periodOf(t.date, cut()) })), s = Ledger.monthSummary(txs, m);
+    $('range').textContent = rangeText(m);
+    $('sumIn').textContent = rp(s.income); $('sumOut').textContent = rp(s.expense);
+    const rows = plan.search(db.transactions.filter(t => Ledger.periodOf(t.date, cut()) === m).sort((a, b) => b.date.localeCompare(a.date)));
+    $('list').replaceChildren(...(rows.length ? rows.map(txRow) : [el('p', 'mute', $('search').value || $('searchType').value ? 'Tidak ada yang cocok.' : 'Belum ada transaksi di periode ini.')]));
+    plan.renderReminders();
+    tagFilter();
+    home.render();
+    ux.count($('total'), 'total');
+    if (hasFinku) $('testData').textContent = db.transactions.some(t => t.demo) ? 'Hapus data uji Finku' : '🧪 Isi catatan demo dengan data Finku';
+    $('vendors').replaceChildren(...[...new Set(history().map(t => t.vendor).filter(Boolean))].map(v => new Option(v)));
+  }
+
+  let editBill = null;
+  function resetBill() {
+    editBill = null; $('billForm').reset(); $('billDue').value = today(); $('billMonthly').checked = true;
+    $('billTitle').textContent = 'Add Bill'; $('billCal').classList.add('hide'); $('billDel').classList.add('hide'); $('billDel').textContent = 'Hapus tagihan'; $('billCancel').classList.add('hide'); $('billMsg').textContent = '';
+    opt($('billCat'), db.categories.filter(c => c.kind === 'expense').sort((a, b) => a.name.localeCompare(b.name)));
+    opt($('billAcc'), db.accounts);
+    const def = db.categories.find(c => c.kind === 'expense' && c.name === 'Bills & Utilities'); if (def) $('billCat').value = def.id;
+  }
+  function fillBill(b) {
+    resetBill(); editBill = b;
+    $('billName').value = b.name; $('billAmount').value = b.amount; $('billDue').value = b.due; $('billMonthly').checked = b.monthly;
+    $('billCat').value = b.category_id; $('billAcc').value = b.account_id;
+    $('billCal').href = plan.billCal(b); $('billCal').classList.remove('hide');
+    $('billTitle').textContent = 'Edit Bill'; $('billDel').classList.remove('hide'); $('billCancel').classList.remove('hide'); $('billTitle').scrollIntoView();
+  }
+  async function pay(bill, due, btn) { // dua kali ketuk agar tidak tercatat tanpa sengaja
+    if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Yakin?'; return; }
+    btn.disabled = true;
+    try {
+      await store.save({ date: today(), type: 'expense', account_id: bill.account_id, to_account_id: null, amount: bill.amount,
+        category_id: bill.category_id, vendor: bill.name, note: 'Tagihan', bill_id: bill.id, bill_month: due.month });
+      render(); renderBills();
+    } catch (e) { btn.disabled = false; $('billMsg').textContent = 'Gagal mencatat: ' + e.message; }
+  }
+  async function addBill(f) {
+    await store.saveBill({ name: f.name.slice(0, 40), amount: f.amount, due: f.due, monthly: true, category_id: f.category_id, account_id: f.account_id });
+    renderBills(); ux.toast('Tagihan ditambahkan');
+  }
+  function renderBills() {
+    extra.suggestBills(addBill);
+    const now = today(), period = Ledger.periodOf(now, payday), { start, end } = Ledger.periodRange(period, payday);
+    const nextPay = Ledger.addDays(end, 1), unpaid = [], paid = [];
+    db.bills.forEach(b => {
+      Ledger.billDues(b, end).forEach(d => {
+        const t = db.transactions.find(x => x.bill_id === b.id && x.bill_month === d.month);
+        if (!t) unpaid.push({ b, d }); else if (t.date >= start) paid.push({ b, d, t });
+      });
+    });
+    unpaid.sort((x, y) => x.d.date.localeCompare(y.d.date));
+    const due = unpaid.reduce((a, x) => a + x.b.amount, 0), saldo = Object.values(Ledger.balances(db.accounts, db.transactions)).reduce((a, b) => a + b, 0);
+    const info = el('div', 'grid split');
+    const stat = (label, value, cls) => { const c = el('div'); c.append(el('div', 'mute', label), el('div', cls || 'big', value)); return c; };
+    info.append(stat('Gajian berikutnya', `${Ledger.daysBetween(now, nextPay)} hari lagi (${dmy(nextPay)})`), stat('Saldo setelah tagihan', rp(saldo - due), 'big' + (saldo < due ? ' out' : '')));
+    $('billSummary').replaceChildren(el('div', 'mute', 'Belum dibayar sampai gajian'), el('div', 'hero', rp(due)), info);
+
+    const row = (b, sub, cls, right) => {
+      const r = el('div', 'row'), left = el('div');
+      left.append(el('div', '', `${b.name} · ${rp(b.amount)}`), el('div', cls, sub)); left.onclick = () => fillBill(b);
+      r.append(left, right); return r;
+    };
+    $('billList').replaceChildren(...(unpaid.length ? unpaid.map(({ b, d }) => {
+      const n = Ledger.daysBetween(now, d.date), btn = el('button', 'pay', 'Bayar'); btn.type = 'button'; btn.onclick = () => pay(b, d, btn);
+      return row(b, `${dmy(d.date)} · ${n < 0 ? `terlambat ${-n} hari` : n ? `${n} hari lagi` : 'hari ini'}`, n < 0 ? 'out' : 'mute', btn);
+    }) : [el('p', 'mute', db.bills.length ? 'Semua tagihan sampai gajian sudah dibayar.' : 'Belum ada tagihan. Tambahkan di bawah.')]));
+    $('billPaid').replaceChildren(...paid.map(({ b, t }) => row(b, `Dibayar ${dmy(t.date)}`, 'in', el('div', 'in', '✓'))));
+    const later = db.bills.filter(b => b.due > end);
+    $('billLater').replaceChildren(...later.map(b => row(b, `Mulai ${dmy(b.due)}`, 'mute', el('div'))));
+    $('payday').value = payday;
+  }
+
+  let view = 'add', rKind = 'expense', rBy = 'category';
+  const monthName = (m, o) => new Date(m + '-15').toLocaleDateString('id-ID', o || { month: 'long', year: 'numeric' });
+  const badge = (pct, goodWhenUp) => pct === null ? el('span', 'mute', 'tanpa pembanding')
+    : el('span', !pct ? 'mute' : (pct > 0) === goodWhenUp ? 'in' : 'out', (!pct ? '' : pct > 0 ? '↑' : '↓') + Math.abs(pct) + '%');
+
+  const hasFinku = !!window.FINKU;
+  let useSample = false; // bila ada salinan Finku, laporan demo langsung memakainya
+  function renderReport() {
+    const m = $('rMonth').value, prevM = Ledger.shiftMonth(m, -1);
+    const data = !useSample ? db : hasFinku ? Charts.finku(db) : Charts.sample(db, today().slice(0, 7));
+    const txs = data.transactions.map(t => ({ ...t, period: Ledger.periodOf(t.date, cut()) }));
+    $('range').textContent = rangeText($('month').value || thisPeriod());
+    $('rRange').textContent = rangeText(m);
+    $('cycle').children[0].textContent = `Gajian (tgl ${payday})`;
+    [...$('cycle').children].forEach(x => x.classList.toggle('on', (x.dataset.v === 'pay') === byPayday));
+    const s = Ledger.monthSummary(txs, m), p = Ledger.monthSummary(txs, prevM), net = s.income - s.expense;
+    const short = x => monthName(x, { month: 'short' });
+    $('sampleBtn').textContent = useSample ? 'Kembali ke data saya' : hasFinku ? 'Lihat data Finku (Okt–Des)' : 'Lihat dengan data contoh';
+    $('sampleNote').textContent = hasFinku ? 'DATA FINKU 30 Sep – 26 Des 2026, tanpa transfer dan penyesuaian saldo. Hanya untuk pembanding.' : 'DATA CONTOH, bukan transaksi Anda. Tidak disimpan.';
+    $('sampleBtn').classList.toggle('hide', !useSample && (db.transactions.some(t => t.demo) || (!hasFinku && db.transactions.length >= 20)));
+    $('sampleNote').classList.toggle('hide', !useSample);
+
+    const stat = (label, now, prev, goodUp, cls) => {
+      const c = el('div'), d = el('div', 'mute'); d.append(badge(Ledger.change(now, prev), goodUp), prev ? ` vs ${short(prevM)}` : '');
+      c.append(el('div', 'mute', label), el('div', cls, rp(now)), d); return c;
+    };
+    const hero = stat('Pengeluaran ' + monthName(m), s.expense, p.expense, false, 'hero');
+    const pair = el('div', 'grid split');
+    const savedNow = txs.filter(t => t.type === 'save' && t.period === m).reduce((x, t) => x + t.amount, 0);
+    pair.append(stat('Pemasukan', s.income, p.income, true, 'big'), stat('Selisih', net, p.income - p.expense, true, 'big' + (net < 0 ? ' out' : '')));
+    const used = s.income ? Math.round(s.expense / s.income * 100) : null;
+    const meter = el('div', 'meter'), bar = el('i', used > 100 ? 'over' : ''); bar.style.width = Math.min(used || 0, 100) + '%'; meter.append(bar);
+    const note = el('div', 'mute', used === null ? 'Belum ada pemasukan di periode ini.' : used > 100 ? `⚠️ Pengeluaran ${used}% dari pemasukan` : `${used}% dari pemasukan sudah terpakai`);
+    const savedLine = el('div', 'mute', savedNow ? `🎯 ${savedNow > 0 ? 'Ditabung' : 'Diambil dari tabungan'} ${rp(Math.abs(savedNow))} (tidak dihitung pengeluaran)` : '');
+    $('cards').replaceChildren(hero, meter, note, pair, savedLine);
+    ux.count($('cards').querySelector('.hero'), 'hero');
+
+    // Akumulasi harian
+    const running = month => {
+      const { start, end } = Ledger.periodRange(month, cut());
+      const mine = txs.filter(t => t.type === 'expense' && t.period === month);
+      if (!mine.length) return [];
+      const lastTx = mine.reduce((x, t) => t.date > x ? t.date : x, start);
+      const stop = end < today() ? end : today() > lastTx && today() >= start ? today() : lastTx;
+      let sum = 0;
+      return Array.from({ length: Ledger.daysBetween(start, stop) + 1 }, (_, i) => {
+        const d = Ledger.addDays(start, i);
+        return sum += mine.filter(t => t.date === d).reduce((x, t) => x + t.amount, 0);
+      });
+    };
+    const range = Ledger.periodRange(m, cut()), dayLabel = i => dmy(Ledger.addDays(range.start, i));
+    Charts.cumulative($('daily'), $('dailyRead'), running(m), running(prevM), Ledger.daysBetween(range.start, range.end) + 1, [short(m), short(prevM)], rp, dayLabel);
+    $('legPrev').textContent = short(prevM); $('legCur').textContent = short(m);
+
+    const { start, end } = Ledger.periodRange(m, cut());
+    Charts.calendar($('calendar'), $('calRead'), Array.from({ length: Ledger.daysBetween(start, end) + 1 }, (_, i) => {
+      const date = Ledger.addDays(start, i), mine = txs.filter(t => t.type === 'expense' && t.date === date);
+      return { date, label: dmy(date), count: mine.length, total: mine.reduce((x, t) => x + t.amount, 0), future: date > today() };
+    }), rp);
+    const cat = id => data.categories.find(c => c.id === id) || {};
+    // "Rutin" = tanpa sewa dan dana darurat, supaya rata-rata harian tidak melonjak karena pos sekali sebulan
+    const routine = t => t.type === 'expense' && !['Rent', 'Emergency Fund'].includes(cat(t.category_id).name);
+    const length = Ledger.daysBetween(start, end) + 1, now = today();
+    const elapsed = now > end ? length : now < start ? 0 : Ledger.daysBetween(start, now) + 1, left = length - elapsed;
+    const spentDays = Array.from({ length: elapsed }, (_, i) => Ledger.addDays(start, i));
+    const routineSum = txs.filter(t => t.period === m && routine(t)).reduce((x, t) => x + t.amount, 0), avg = elapsed ? routineSum / elapsed : 0;
+    const tile = (icon, label, value, note, warn) => { const c = el('div', 'card kpi' + (warn ? ' warn' : '')); c.append(el('div', 'mute', `${icon} ${label}`), el('div', 'big', value), el('div', 'mute', note)); return c; };
+    const tiles = [tile('📆', 'Rutin per hari', rp(Math.round(avg)), 'tanpa sewa & dana darurat')];
+    // Jatah harian sama dengan Beranda: dari anggaran total bila ada, hari ini ikut dihitung
+    const cap = data.budgets && !useSample && data.budgets.find(b => b.scope === 'total');
+    const room = (cap ? cap.amount : s.income) - s.expense, daysLeft = left + 1;
+    if (left > 0 && elapsed) {
+      const rest = room;
+      tiles.push(tile('🔮', 'Perkiraan akhir', rp(Math.round((s.expense + avg * left) / 1000) * 1000), `${left} hari lagi`),
+        tile(rest > 0 ? '🟢' : '⚠️', 'Aman per hari', rp(Math.max(0, Math.floor(rest / daysLeft / 1000) * 1000)), rest > 0 ? (cap ? 'dari sisa anggaran' : 'sampai gajian') : `pengeluaran melebihi ${cap ? 'anggaran' : 'pemasukan'}`, rest <= 0));
+    }
+    tiles.push(tile('🌱', 'Hari tanpa belanja', `${spentDays.filter(d => !txs.some(t => t.type === 'expense' && t.date === d)).length} hari`, `dari ${elapsed} hari berjalan`));
+    $('kpis').replaceChildren(...tiles);
+
+    const sums = Array(7).fill(0), counts = Array(7).fill(0);
+    spentDays.forEach(d => {
+      const w = (new Date(d + 'T00:00').getDay() + 6) % 7; counts[w]++;
+      sums[w] += txs.filter(t => t.date === d && routine(t)).reduce((x, t) => x + t.amount, 0);
+    });
+    Charts.weekdays($('weekdays'), $('wdRead'), sums.map((v, i) => counts[i] ? v / counts[i] : 0), rp);
+
+    // Bandingkan dengan jumlah hari yang sama di periode lalu agar adil
+    const prevStart = Ledger.periodRange(prevM, cut()).start, prevUntil = Ledger.addDays(prevStart, Math.max(elapsed, 1) - 1);
+    const byGroup = (month, until) => txs.filter(t => t.type === 'expense' && t.period === month && (!until || t.date <= until))
+      .reduce((o, t) => { const g = cat(t.category_id).grp || 'Others'; o[g] = (o[g] || 0) + t.amount; return o; }, {});
+    const nowG = byGroup(m), prevG = byGroup(prevM, left > 0 ? prevUntil : null);
+    const moves = Object.keys(prevG).length ? [...new Set([...Object.keys(nowG), ...Object.keys(prevG)])]
+      .map(name => ({ name, icon: Charts.icon(name, name), delta: (nowG[name] || 0) - (prevG[name] || 0) }))
+      .filter(r => r.delta).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 6) : [];
+    Charts.movers($('movers'), moves, rp);
+    $('moversNote').textContent = !moves.length ? 'Belum ada data periode lalu untuk dibandingkan.'
+      : left > 0 ? `Dibanding ${elapsed} hari pertama periode ${monthName(prevM, { month: 'long' })}` : `Dibanding periode ${monthName(prevM, { month: 'long' })}`;
+    // Rekomendasi berbasis aturan (bukan AI), paling mendesak dulu
+    const tips = [], margin = s.income - s.expense, ongoing = left > 0;
+    const round = v => rp(Math.round(v / 1000) * 1000);
+    if (s.income && margin < 0) tips.push(['⚠️', `Pengeluaran sudah ${rp(-margin)} di atas pemasukan. Tunda belanja yang bisa menunggu${ongoing ? ' sampai gajian' : ''}.`]);
+    else if (ongoing && room > 0) {
+      const safe = Math.floor(room / daysLeft / 1000) * 1000;
+      tips.push(safe < avg ? ['⚠️', `Rem belanja: batasi ${round(safe)} per hari sampai gajian. Rata-rata rutin Anda ${round(avg)}.`]
+        : ['✅', `Masih aman. Jaga di bawah ${round(safe)} per hari sampai gajian (${daysLeft} hari termasuk hari ini).`]);
+    }
+    const sums_ = {};
+    txs.filter(t => t.period === m && routine(t)).forEach(t => { const n = cat(t.category_id).name; sums_[n] = (sums_[n] || 0) + t.amount; });
+    const [top] = Object.entries(sums_).sort((a, b) => b[1] - a[1]);
+    if (top && routineSum) tips.push(['✂️', `${top[0]} adalah belanja rutin terbesar (${rp(top[1])}). Kalau dikurangi 20%, hemat sekitar ${round(top[1] * .2)}.`]);
+    const up = moves.find(r => r.delta >= 100000);
+    if (up) tips.push(['📈', `${up.name} naik ${rp(up.delta)} dibanding periode lalu. Cek rinciannya di bawah.`]);
+    const saved = txs.filter(t => t.period === m && t.type === 'save').reduce((x, t) => x + t.amount, 0);
+    if (saved > 0) tips.push(['🛟', `${rp(saved)} masuk tabungan periode ini. Pertahankan.`]);
+    else if (saved < 0) tips.push(['🛟', `Tabungan terpakai ${rp(-saved)} periode ini. Rencanakan untuk mengisinya lagi.`]);
+    else if (s.income) tips.push(['🛟', `Belum ada setoran dana darurat di periode ini. 10% dari pemasukan sekitar ${round(s.income * .1)}.`]);
+    let gap = 0, longest = 0, gapEnd = '';
+    spentDays.forEach(d => { gap = txs.some(t => t.date === d) ? 0 : gap + 1; if (gap > longest) { longest = gap; gapEnd = d; } });
+    if (longest >= 4 && txs.some(t => t.period === m)) tips.push(['📝', `Tidak ada catatan ${dmy(Ledger.addDays(gapEnd, 1 - longest))} – ${dmy(gapEnd)}. Lengkapi kalau ada yang terlewat.`]);
+    extra.flow(txs, data.categories, m);
+    $('tips').replaceChildren(...(tips.length && txs.some(t => t.period === m) ? tips.slice(0, 5).map(([icon, text]) => {
+      const row = el('div', 'tip'); row.append(el('span', 'tile', icon), el('div', '', text)); return row;
+    }) : [el('p', 'mute', 'Rekomendasi muncul setelah ada transaksi di periode ini.')]));
+    const keyOf = { category: t => cat(t.category_id).grp || 'Others', account: t => (data.accounts.find(a => a.id === t.account_id) || {}).name,
+      vendor: t => t.vendor || '(tanpa vendor)' }[rBy];
+    const b = Ledger.breakdown(txs, m, rKind, keyOf);
+    [...$('by').children].forEach(x => x.classList.toggle('on', x.dataset.v === rBy));
+    [...$('kind').children].forEach(x => x.classList.toggle('on', x.dataset.v === rKind));
+
+    $('insight').textContent = b.rows.length
+      ? `${rKind === 'expense' ? 'Pengeluaran' : 'Pemasukan'} terbesar: ${b.rows[0].key}, ${rp(b.rows[0].amount)} (${Math.round(b.rows[0].share * 100)}%).` + (net < 0 ? ' Pengeluaran bulan ini melebihi pemasukan.' : '')
+      : 'Belum ada transaksi di periode ini.';
+
+    // 5 irisan teratas berwarna, sisanya digabung abu-abu
+    const color = i => i < 5 ? `var(--c${i + 1})` : 'var(--other)';
+    const slices = b.rows.slice(0, 5).map((r, i) => ({ share: r.share, color: color(i), label: `${r.key} ${rp(r.amount)}`, name: r.key, value: 'Rp' + Charts.short(r.amount) }));
+    const rest = b.rows.slice(5).reduce((x, r) => x + r.share, 0);
+    if (rest) slices.push({ share: rest, color: 'var(--other)', label: 'Sisanya', name: 'Sisanya', value: 'Rp' + Charts.short(Math.round(rest * b.total)) });
+    Charts.donut($('donut'), slices, 'Rp' + Charts.short(b.total));
+
+    $('detail').replaceChildren(...b.rows.map((r, i) => {
+      const d = document.createElement('details'), sum = document.createElement('summary'), top = el('div', 'line'), track = el('div', 'track'), fill = el('i');
+      const name = el('div', 'who'), tile = el('span', 'tile', rBy === 'account' ? '💳' : rBy === 'vendor' ? '🏪' : Charts.icon(r.key, r.key));
+      tile.style.setProperty('--tint', color(i)); name.append(tile, r.key);
+      top.append(name, el('div', 'num', rp(r.amount)));
+      fill.style.width = r.amount / b.rows[0].amount * 100 + '%'; fill.style.background = color(i); track.append(fill);
+      const info = el('div', 'mute', Math.round(r.share * 100) + '% · '); info.append(badge(r.change, rKind === 'income'));
+      sum.className = 'bar'; sum.append(top, track, info); d.append(sum);
+      txs.filter(t => t.type === rKind && t.period === m && keyOf(t) === r.key).sort((x, y) => y.date.localeCompare(x.date))
+        .forEach(t => { const line = el('div', 'row sub'); line.append(el('div', 'mute', `${t.date.slice(8)}/${t.date.slice(5, 7)} · ${cat(t.category_id).name}${t.vendor ? ' · ' + t.vendor : ''}`), el('div', 'mute', rp(t.amount))); d.append(line); });
+      return d;
+    }));
+
+    const big = txs.filter(t => t.type === rKind && t.period === m).sort((x, y) => y.amount - x.amount).slice(0, 5);
+    $('biggest').replaceChildren(...(big.length ? big.map((t, i) => {
+      const line = el('div', 'row'), who = el('div', 'who'), c = cat(t.category_id), left = el('div');
+      left.append(el('div', '', t.vendor || c.name), el('div', 'mute', `${dmy(t.date)} · ${c.name}`));
+      who.append(el('span', 'tile', Charts.icon(c.name, c.grp)), left); line.append(who, el('div', 'num', rp(t.amount))); return line;
+    }) : [el('p', 'mute', '-')]));
+
+    const months = [5, 4, 3, 2, 1, 0].map(n => Ledger.shiftMonth(m, -n));
+    Charts.trend($('trend'), months.map(x => ({ m: x, ...Ledger.monthSummary(txs, x) })), m, short, x => { $('rMonth').value = x; renderReport(); }, rp);
+    $('trendRead').textContent = `${monthName(m)}: masuk ${rp(s.income)}, keluar ${rp(s.expense)}`;
+  }
+
+  function show(v) {
+    if (v === 'add' && view !== 'add') back = view || 'home';
+    if (v !== 'add' && view === 'add' && editing) reset();
+    view = v;
+    if (v !== 'add') [...$('nav').children].forEach(x => x.classList.toggle('on', x.dataset.v === (v === 'history' ? 'home' : v)));
+    $('nav').classList.remove('hide');
+    $('app').classList.toggle('hide', v !== 'add'); document.body.classList.toggle('modal', v === 'add');
+    if (v === 'add') { if (ux) ux.fab(); return void ($('app').querySelector('.formPanel').scrollTop = 0); }
+    for (const [id, name] of [['home', 'home'], ['history', 'history'], ['bills', 'bills'], ['budget', 'budget'], ['report', 'report']]) $(id).classList.toggle('hide', v !== name);
+    if (v === 'budget') { plan.fillScopes(); plan.resetGoal(); plan.renderBudgets(); plan.renderGoals(); $('ruleMsg').textContent = ''; extra.setupRule(plan.renderBudgets); }
+    if (v === 'report') renderReport();
+    if (v === 'bills') { resetBill(); renderBills(); }
+    if ((v === 'home' || v === 'history') && $('month').value) render();
+    if (ux) ux.fab();
+    if (!returning) scrollTo(0, 0);
+  }
+  let returning = false; // menutup form tidak menggulung halaman di belakangnya
+  const leaveForm = () => { if (view !== 'add') return; returning = true; show(back === 'add' ? 'home' : back); returning = false; };
+  const closeForm = () => { if (editing) reset(); $('msg').textContent = ''; leaveForm(); };
+  $('formClose').onclick = closeForm;
+  $('app').onclick = ev => { if (ev.target === $('app')) closeForm(); };
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && view === 'add') closeForm(); });
+  $('nav').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.v); };
+  $('by').onclick = e => { if (e.target.dataset.v) { rBy = e.target.dataset.v; renderReport(); } };
+  $('kind').onclick = e => { if (e.target.dataset.v) { rKind = e.target.dataset.v; renderReport(); } };
+  $('rMonth').onchange = () => { if (!$('rMonth').value) $('rMonth').value = thisPeriod(); renderReport(); };
+  $('prev').onclick = () => { $('rMonth').value = Ledger.shiftMonth($('rMonth').value, -1); renderReport(); };
+  $('next').onclick = () => { $('rMonth').value = Ledger.shiftMonth($('rMonth').value, 1); renderReport(); };
+  $('sampleBtn').onclick = () => { useSample = !useSample; if (useSample) $('rMonth').value = thisPeriod(); renderReport(); };
+  $('category').onchange = () => $('newCatLabel').classList.toggle('hide', $('category').value !== 'new');
+
+  const toggleAcc = open => { $('accForm').reset(); $('accMsg').textContent = ''; $('accForm').classList.toggle('hide', !open); $('showAcc').classList.toggle('hide', open); };
+  $('showAcc').onclick = () => toggleAcc(true);
+  $('accCancel').onclick = () => toggleAcc(false);
+  $('accForm').onsubmit = async ev => {
+    ev.preventDefault();
+    const name = $('accName').value.trim(), opening = Ledger.parseAmount($('accOpening').value.trim() || '0');
+    if (!name) return void ($('accMsg').textContent = 'Isi nama akun.');
+    if (db.accounts.some(a => a.name.toLowerCase() === name.toLowerCase())) return void ($('accMsg').textContent = 'Nama akun sudah ada.');
+    if (opening === null) return void ($('accMsg').textContent = 'Saldo awal tidak valid. Contoh: 25000 atau 25.000');
+    const btn = ev.submitter; btn.disabled = true;
+    try {
+      await store.addAccount({ name, opening, sort: Math.max(0, ...db.accounts.map(a => a.sort || 0)) + 1 });
+      const from = $('account').value, to = $('to').value;
+      opt($('account'), db.accounts); opt($('to'), db.accounts); $('account').value = from; $('to').value = to;
+      toggleAcc(false); render();
+    } catch (e) { $('accMsg').textContent = 'Gagal menyimpan: ' + e.message; }
+    finally { btn.disabled = false; }
+  };
+
+  $('cycle').onclick = e => {
+    if (!e.target.dataset.v) return;
+    byPayday = e.target.dataset.v === 'pay';
+    try { localStorage.setItem('bukukas-calendar', byPayday ? '0' : '1'); } catch (x) {}
+    $('rMonth').value = $('month').value = thisPeriod(); renderReport();
+  };
+  $('payday').onchange = () => {
+    payday = Math.min(31, Math.max(1, Math.round(Number($('payday').value)) || 30));
+    try { localStorage.setItem('bukukas-payday', payday); } catch (x) {}
+    $('rMonth').value = $('month').value = thisPeriod(); renderBills();
+  };
+  $('billCancel').onclick = resetBill;
+  $('billDel').onclick = async () => {
+    if ($('billDel').textContent === 'Hapus tagihan') return void ($('billDel').textContent = 'Ketuk lagi untuk menghapus');
+    try { await store.removeBill(editBill.id); resetBill(); renderBills(); } catch (e) { $('billMsg').textContent = 'Gagal menghapus: ' + e.message; }
+  };
+  $('billForm').onsubmit = async ev => {
+    ev.preventDefault();
+    const name = $('billName').value.trim(), amount = Ledger.parseAmount($('billAmount').value.trim());
+    if (!name) return void ($('billMsg').textContent = 'Isi nama tagihan.');
+    if (!amount) return void ($('billMsg').textContent = 'Nominal tidak valid. Contoh: 25000 atau 25.000');
+    const b = { name, amount, due: $('billDue').value, monthly: $('billMonthly').checked, category_id: $('billCat').value, account_id: $('billAcc').value };
+    if (editBill) b.id = editBill.id;
+    const btn = ev.submitter; btn.disabled = true;
+    try { await store.saveBill(b); resetBill(); renderBills(); }
+    catch (e) { $('billMsg').textContent = 'Gagal menyimpan: ' + e.message; }
+    finally { btn.disabled = false; }
+  };
+
+  $('category').addEventListener('change', () => plan.hint());
+  $('date').addEventListener('change', () => plan.hint());
+  const toggleDemo = () => { // hanya mode demo
+    if (db.transactions.some(t => t.demo)) {
+      db.transactions = db.transactions.filter(t => !t.demo);
+      db.budgets = db.budgets.filter(b => !b.demo);
+      db.goals = db.goals.filter(g => !g.demo || db.transactions.some(t => t.goal_id === g.id));
+      useSample = true;
+    } else {
+      const copy = Charts.finku(db);
+      db.categories = copy.categories; db.accounts = copy.accounts;
+      db.transactions = db.transactions.concat(copy.transactions.map(t => ({ ...t, demo: true })));
+      // Transfer tidak ikut disalin, jadi netralkan saldo agar saldo demo tidak jadi minus
+      const none = db.accounts.map(a => ({ ...a, opening: 0 })), net = Ledger.balances(none, copy.transactions);
+      db.accounts.forEach(a => { if (net[a.id]) db.transactions.push({ id: 'adj-' + a.id, date: '2026-09-30', type: 'adjust', account_id: a.id, category_id: null, vendor: '', note: 'Data uji', amount: -net[a.id], demo: true }); });
+      if (!db.goals.some(g => g.id === 'dana-darurat')) db.goals.push({ id: 'dana-darurat', name: 'Dana Darurat', target: 0, opening: 0, deadline: null, demo: true });
+      if (!db.budgets.some(b => b.scope === 'total')) db.budgets.push({ id: 'demo-total', scope: 'total', name: '', amount: 5400000, demo: true });
+      useSample = false;
+    }
+    store.persist();
+  };
+  $('testData').onclick = () => { toggleDemo(); plan.renderGoals(); reset(); render(); };
+
+  async function start() {
+    db = await store.load();
+    // Demo langsung memakai data Finku, sekali saja; kalau dihapus tidak diisi ulang
+    let seeded = true; try { seeded = !!localStorage.getItem('bukukas-finku'); } catch (e) {}
+    if (hasFinku && !seeded && !db.transactions.some(t => t.demo)) {
+      toggleDemo();
+      try { localStorage.setItem('bukukas-finku', '1'); } catch (e) {}
+    }
+    useSample = hasFinku && !db.transactions.some(t => t.demo);
+    $('testData').classList.toggle('hide', !hasFinku);
+    plan = Plan({ $, el, rp, today, cut, history, db: () => db, store: () => store, type: () => type, editingId: () => editing && editing.id,
+      refresh: () => render(),
+      startSave: id => { show('add'); reset(); setType('save'); $('goal').value = id; },
+      fill: f => {
+        show('add'); reset(); setType(f.type); $('date').value = f.date; $('vendor').value = f.vendor; $('amount').value = f.amount.toLocaleString('id-ID');
+        if (f.account_id) $('account').value = f.account_id;
+        if (f.category_id) $('category').value = f.category_id;
+        suggest(); plan.hint();
+      } });
+    plan.fillScopes();
+    ux = UX({ $, el, rp, today, store: () => store, refresh: () => render(), show, fill: t => {
+      show('add'); reset(); setType(t.type); $('date').value = t.date; $('account').value = t.account_id; $('vendor').value = t.vendor || '';
+      $('amount').value = t.amount.toLocaleString('id-ID'); if (t.category_id) $('category').value = t.category_id; $('tags').value = (t.tags || []).join(', '); tagPick(); suggest(); plan.hint();
+    } });
+    extra = Insights({ $, el, rp, today, cut, dmy, db: () => db, store: () => store });
+    const logoNames = () => {
+      const count = {}; history().forEach(t => { if (t.vendor) count[t.vendor] = (count[t.vendor] || 0) + 1; });
+      const keep = $('logoName').value;
+      $('logoName').replaceChildren(...[...new Set(db.accounts.map(a => a.name).concat(Object.keys(count).sort((a, b) => count[b] - count[a])))].map(n => new Option(n)));
+      if (keep) $('logoName').value = keep;
+    };
+    $('logoBtn').onclick = () => { logoNames(); $('logoMsg').textContent = ''; $('logoBox').classList.toggle('hide'); };
+    $('logoPick').onclick = () => $('logoFile').click();
+    $('logoDrop').onclick = () => { Brand.set($('logoName').value, null); $('logoMsg').textContent = 'Kembali ke inisial.'; render(); };
+    $('logoFile').onchange = async () => {
+      const file = $('logoFile').files[0]; if (!file) return;
+      try { Brand.set($('logoName').value, await Brand.shrink(file)); $('logoMsg').textContent = `Logo ${$('logoName').value} terpasang.`; render(); }
+      catch (e) { $('logoMsg').textContent = 'Gambar tidak bisa dipakai.'; }
+      $('logoFile').value = '';
+    };
+    $('logoMany').onclick = () => $('logoFiles').click();
+    $('logoFiles').onchange = async () => {
+      const names = [...new Set(db.accounts.map(a => a.name).concat(history().map(t => t.vendor).filter(Boolean)))], done = [], missed = [];
+      for (const file of $('logoFiles').files) {
+        const hits = Brand.match(file.name, names);
+        if (!hits.length) { missed.push(file.name); continue; }
+        try { const url = await Brand.shrink(file); hits.forEach(n => Brand.set(n, url)); done.push(...hits); }
+        catch (e) { missed.push(file.name); }
+      }
+      $('logoFiles').value = '';
+      $('logoMsg').textContent = (done.length ? `Terpasang: ${done.join(', ')}.` : 'Belum ada yang terpasang.') + (missed.length ? ` Tidak cocok: ${missed.join(', ')}.` : '');
+      render();
+    };
+    DataIO({ $, el, rp, opt, today, local: true, db: () => db, store: () => store, clearDemo: () => toggleDemo(),
+      toast: (text, undo) => ux.toast(text, async () => { await undo(); }),
+      changed: newest => { if (newest) $('month').value = Ledger.periodOf(newest, cut()); opt($('account'), db.accounts); opt($('to'), db.accounts); reset(); plan.fillScopes(); plan.renderGoals(); render(); },
+      restore: data => { db = data; store.persist(); location.reload(); } });
+    // Draf screenshot ditandai di tombol +, dan pemilih ditutup saat lembar draf terbuka
+    const watch = () => {
+      $('fab').classList.toggle('badge', !$('draftOpen').classList.contains('hide'));
+      if (!$('draftSheet').classList.contains('hide')) $('chooser').classList.add('hide');
+    };
+    [$('draftOpen'), $('draftSheet')].forEach(n => new MutationObserver(watch).observe(n, { attributes: true, attributeFilter: ['class'] }));
+    setTimeout(watch);
+    Shell({ $, pick: kind => { show('add'); reset(); setType(kind); } });
+    home = Home({ $, el, rp, today, cut, db: () => db, show, row: txRow, count: (n, k) => ux.count(n, k) });
+    Manage({ $, db: () => db, store: () => store, changed: () => {
+      opt($('account'), db.accounts); opt($('to'), db.accounts); $('to').selectedIndex = Math.min(1, db.accounts.length - 1);
+      reset(); resetBill(); plan.fillScopes(); plan.renderGoals(); render();
+    } });
+    // Kartu e-Money sebagai akun sendiri: top up = transfer, pemakaian = pengeluaran
+    const card = () => db.accounts.find(a => Livin.isEmoney(a.name));
+    const ensureCard = async () => { if (!card()) { await store.addAccount({ name: 'e-Money', opening: 0, sort: Math.max(0, ...db.accounts.map(a => a.sort || 0)) + 1 }); opt($('account'), db.accounts); opt($('to'), db.accounts); render(); } };
+    const PAY = [['KRL', 'Public Transportation', 3000], ['LRT', 'Public Transportation', 0], ['Parkir Stasiun', 'Parking Fee', 10000]];
+    const lastPaid = name => (history().filter(t => t.type === 'expense' && (t.vendor || '').toLowerCase() === name.toLowerCase()).sort((a, b) => a.date.localeCompare(b.date)).pop() || {}).amount;
+    const pay = async (name, group, amount) => {
+      $('chooser').classList.add('hide');
+      await ensureCard();
+      const category = db.categories.find(c => c.kind === 'expense' && c.name === group) || db.categories.find(c => c.kind === 'expense');
+      if (!amount) { show('add'); reset(); setType('expense'); $('vendor').value = name; $('category').value = category.id; $('account').value = card().id; return void $('amount').focus(); }
+      const row = { id: crypto.randomUUID(), date: today(), type: 'expense', account_id: card().id, to_account_id: null, category_id: category.id, vendor: name, note: 'e-Money', amount };
+      try { await store.save(row); } catch (e) { return void ux.toast('Gagal menyimpan: ' + e.message); }
+      $('month').value = Ledger.periodOf(row.date, cut()); render();
+      ux.toast(`${name} ${rp(amount)} tercatat`, async () => { await store.remove(row.id); render(); });
+    };
+    const quickPay = () => {
+      const row = el('div', 'row3');
+      PAY.forEach(([name, group, usual]) => {
+        const amount = lastPaid(name) || usual, b = el('button'); b.type = 'button';
+        b.append(el('b', '', name), el('span', 'mute', amount ? rp(amount) : 'isi nominal'));
+        b.onclick = () => pay(name, group, amount); row.append(b);
+      });
+      $('quickPay').replaceChildren(el('div', 'mute', 'Sekali ketuk, bayar pakai e-Money'), row);
+    };
+    $('fab').addEventListener('click', quickPay);
+    let added = true; try { added = !!localStorage.getItem('bukukas-emoney'); } catch (e) {}
+    if (!added) ensureCard().then(() => localStorage.setItem('bukukas-emoney', '1')).catch(e => console.error(e));
+    // ---- Sinkron Google Sheets ----
+    let busy = false, timer = null, importer = null;
+    const note = text => { $('syncMsg').textContent = text; };
+    const call = async (action, body) => {
+      const cfg = loadSync();
+      // text/plain supaya Apps Script menerima tanpa preflight
+      const res = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...body, action, key: cfg.key }) });
+      if (!res.ok) throw new Error('server menjawab ' + res.status);
+      return res.json();
+    };
+    const redraw = () => { opt($('account'), db.accounts); opt($('to'), db.accounts); plan.fillScopes(); plan.renderGoals(); render(); };
+    const syncNow = async () => {
+      if (!loadSync() || busy) return;
+      busy = true; clearTimeout(timer); note('Menyinkronkan…');
+      try {
+        const before = JSON.stringify(db), res = await Sync.run(JSON.parse(before), loadJson('bukukas-snapshot'), call);
+        if (JSON.stringify(db) !== before) { // ada perubahan saat menunggu: jangan ditimpa, ulangi
+          keepJson('bukukas-snapshot', Sync.snapshotOf(JSON.parse(before))); changed(); return;
+        }
+        db = res.db; keepJson('bukukas-snapshot', res.snap);
+        try { localStorage.setItem('bukukas', JSON.stringify(db)); } catch (e) {}
+        redraw();
+        importer.add(res.drafts.map(r => Sync.toDraft(r, db)));
+        note(`Tersinkron ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Kirim ${res.sent}, hapus ${res.removed}, ${res.drafts.length} draf menunggu.`);
+      } catch (e) { note('Gagal sinkron: ' + e.message); }
+      finally { busy = false; }
+    };
+    changed = () => { if (!loadSync()) return; clearTimeout(timer); timer = setTimeout(syncNow, 3000); };
+    const openSync = on => {
+      $('syncSheet').classList.toggle('hide', !on);
+      const cfg = loadSync() || {};
+      if (on) { $('syncUrl').value = cfg.url || ''; $('syncKey').value = cfg.key || ''; }
+    };
+    $('syncBtn').onclick = () => openSync(true);
+    $('syncClose').onclick = () => openSync(false);
+    $('syncSave').onclick = async () => {
+      const url = $('syncUrl').value.trim(), key = $('syncKey').value.trim();
+      if (!/^https:\/\/script\.google\.com\//.test(url) && !/^http:\/\/127\.0\.0\.1[:\/]/.test(url)) return note('Alamat harus dari script.google.com.');
+      if (!key) return note('Isi kuncinya.');
+      const old = loadSync();
+      if (!old || old.url !== url) keepJson('bukukas-snapshot', null);
+      keepJson('bukukas-sync', { url, key }); await syncNow();
+    };
+    $('syncScan').onclick = async () => {
+      if (!loadSync()) return note('Sambungkan dulu.');
+      note('Memeriksa email…');
+      try { const r = await call('scanEmail', {}); if (!r.ok) throw new Error(r.error); await syncNow(); } catch (e) { note('Gagal: ' + e.message); }
+    };
+    $('syncReset').onclick = async () => { // isi perangkat ini diganti isi sheet
+      if (!loadSync()) return note('Sambungkan dulu.');
+      if ($('syncReset').textContent !== 'Ketuk lagi untuk mengganti data di sini') return void ($('syncReset').textContent = 'Ketuk lagi untuk mengganti data di sini');
+      $('syncReset').textContent = 'Ambil ulang dari Sheets';
+      db.transactions = db.transactions.filter(t => t.demo); keepJson('bukukas-snapshot', null); await syncNow();
+    };
+    $('syncOff').onclick = () => { keepJson('bukukas-sync', null); keepJson('bukukas-snapshot', null); $('syncUrl').value = $('syncKey').value = ''; note('Sambungan diputus. Data di perangkat ini tetap ada.'); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+    setTimeout(syncNow, 300);
+    const discard = sources => { if (sources.length && loadSync()) call('rejectDrafts', { sumber: sources }).catch(e => note('Gagal membuang draf di server: ' + e.message)); };
+    importer = Importer({ $, el, ensureCard, discard, db: () => db, store: () => store, history, refresh: date => { if (date) $('month').value = Ledger.periodOf(date, cut()); render(); } });
+    $('login').classList.add('hide'); $('rMonth').value = thisPeriod(); show('home');
+    $('types').replaceChildren(...Object.entries(TYPES).map(([t, label]) => {
+      const b = el('button', '', label); b.type = 'button'; b.dataset.t = t; b.onclick = () => setType(t); return b;
+    }));
+    opt($('account'), db.accounts); opt($('to'), db.accounts); $('to').selectedIndex = 1; plan.renderGoals();
+    $('month').value = thisPeriod(); reset(); resetBill(); render();
+  }
+
+  // Vendor yang pernah dipakai mengisi kategori otomatis
+  $('vendor').oninput = () => {
+    const v = $('vendor').value.trim().toLowerCase();
+    suggest();
+    const last = history().filter(t => t.type === type && (t.vendor || '').toLowerCase() === v).sort((a, b) => a.date.localeCompare(b.date)).pop();
+    if (last) { $('category').value = last.category_id; plan.hint(); }
+  };
+  $('month').onchange = render;
+  $('amount').oninput = () => { suggest(); plan.hint(); };
+  $('tags').oninput = tagPick;
+  $('cancel').onclick = () => { reset(); $('msg').textContent = ''; leaveForm(); };
+  $('del').onclick = async () => { // dua kali ketuk untuk menghapus
+    if ($('del').textContent === 'Hapus') return void ($('del').textContent = 'Ketuk lagi untuk menghapus');
+    try { const gone = editing; await ux.remove(gone); reset(); leaveForm(); } catch (e) { $('msg').textContent = 'Gagal menghapus: ' + e.message; }
+  };
+  $('form').onsubmit = async ev => {
+    ev.preventDefault(); $('msg').textContent = '';
+    const raw = $('amount').value.trim(), neg = type === 'adjust' && raw.startsWith('-');
+    let amount = Ledger.parseAmount(neg ? raw.slice(1) : raw);
+    if (amount === null || (type !== 'adjust' && amount === 0)) return void ($('msg').textContent = 'Nominal tidak valid. Contoh: 25000 atau 25.000');
+    if (neg) amount = -amount;
+    const account_id = $('account').value, to = type === 'transfer' ? $('to').value : null;
+    if (to === account_id) return void ($('msg').textContent = 'Akun asal dan tujuan harus berbeda.');
+    if (type === 'adjust' && !editing) {
+      amount -= Ledger.balances(db.accounts, db.transactions)[account_id];
+      if (!amount) return void ($('msg').textContent = 'Saldo sudah sesuai.');
+    }
+    if (type === 'save') {
+      if (!$('goal').value) return void ($('msg').textContent = 'Buat target tabungan dulu di menu Budget.');
+      if ($('saveDir').value === 'out') amount = -amount;
+    }
+    const fee = type === 'transfer' && !editing && $('fee').value.trim() ? Ledger.parseAmount($('fee').value.trim()) : 0;
+    if (fee === null) return void ($('msg').textContent = 'Biaya admin tidak valid.');
+    const cat = type === 'expense' || type === 'income';
+    const t = { date: $('date').value, type, account_id, to_account_id: to, amount,
+      category_id: cat ? $('category').value : null, vendor: cat ? $('vendor').value.trim() : '', note: $('note').value.trim(), tags: tagList($('tags').value) };
+    if (type === 'save') Object.assign(t, { goal_id: $('goal').value });
+    if (editing) Object.assign(t, { id: editing.id, bill_id: editing.bill_id || null, bill_month: editing.bill_month || null });
+    const newName = $('newCat').value.trim(), isNew = cat && $('category').value === 'new';
+    if (isNew && !newName) return void ($('msg').textContent = 'Isi nama kategori baru.');
+    const btn = ev.submitter; btn.disabled = true;
+    try {
+      if (isNew) {
+        const found = db.categories.find(c => c.kind === type && c.name.toLowerCase() === newName.toLowerCase());
+        t.category_id = found ? found.id : await store.addCategory({ name: newName, kind: type, grp: type === 'income' ? newName : 'Others', sort: 999 });
+        $('newCat').value = '';
+      }
+      const before = editing ? { ...editing } : null, had = new Set(db.transactions.map(x => x.id));
+      await store.save(t);
+      if (fee) {
+        const feeCat = db.categories.find(c => c.kind === 'expense' && c.name === 'Admin Fees');
+        await store.save({ date: t.date, type: 'expense', account_id: t.account_id, to_account_id: null, amount: fee, category_id: feeCat.id, vendor: 'Biaya transfer', note: '' });
+      }
+      const added = db.transactions.filter(x => !had.has(x.id)).map(x => x.id);
+      $('month').value = Ledger.periodOf(t.date, cut()); reset(); render(); leaveForm();
+      ux.toast(`${before ? 'Perubahan disimpan' : 'Tersimpan'} · ${rp(Math.abs(t.amount))}`,
+        before ? () => store.save(before) : async () => { for (const id of added) await store.remove(id); }); }
+    catch (e) { $('msg').textContent = 'Gagal menyimpan: ' + e.message; }
+    finally { btn.disabled = false; }
+  };
+
+  const root = document.documentElement;
+  const isDark = () => root.dataset.theme === 'dark';
+  const themeLabel = () => { Icons.label($('theme'), isDark() ? 'sun' : 'moon'); $('theme').setAttribute('aria-label', isDark() ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'); };
+  $('theme').onclick = () => {
+    root.dataset.theme = isDark() ? 'light' : 'dark';
+    try { localStorage.setItem('bukukas-theme', root.dataset.theme); } catch (e) {}
+    themeLabel();
+  };
+  themeLabel();
+  const privacyLabel = () => { Icons.label($('privacy'), window.PRIVATE ? 'eyeOff' : 'eye'); $('privacy').setAttribute('aria-label', window.PRIVATE ? 'Tampilkan nominal' : 'Sembunyikan nominal'); $('privacy').setAttribute('aria-pressed', !!window.PRIVATE); };
+  $('privacy').onclick = () => {
+    window.PRIVATE = !window.PRIVATE;
+    try { localStorage.setItem('bukukas-privacy', window.PRIVATE ? '1' : '0'); } catch (e) {}
+    privacyLabel();
+    if (home) { render(); suggest(); plan.hint(); if (view !== 'add') show(view); }
+  };
+  privacyLabel();
+
+  store = localStore;
+  $('mode').textContent = loadSync() ? 'Tersambung ke Google Sheets.' : 'Data tersimpan di browser ini.';
+  start().catch(e => { $('mode').textContent = 'Gagal memuat: ' + e.message; });
+})();

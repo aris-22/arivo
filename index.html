@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Arivo">
+<title>Arivo</title><meta name="claude:search" content="Arivo, buku kas pribadi: catat pengeluaran, pemasukan, transfer dan penyesuaian saldo per akun. Tampilan ringkas untuk ponsel. Pencatat keuangan atau budget tracker."><link rel="manifest" href="manifest.webmanifest">
+<script>try{var t=localStorage.getItem('bukukas-theme');document.documentElement.dataset.theme=t||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<style>
+:root{--bg:#f3f7f5;--card:#fff;--ink:#10201a;--mute:#5b6b63;--line:#dbe5e0;--acc:#0b7a52;--bad:#b3362b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px 16px calc(32px + env(safe-area-inset-bottom))}
+h1{font-size:20px;margin:4px 0}h2{font-size:15px;margin:22px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mute{color:var(--mute);font-size:13px}
+.big{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+label{display:block;font-size:13px;color:var(--mute);margin-top:8px}
+input,select,button{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer}button.pri{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600;margin-top:12px}
+button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tabs button{font-size:13px;padding:8px 2px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.row>div:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.in{color:var(--acc)}.out{color:var(--bad)}.hide{display:none}#msg{color:var(--bad);min-height:20px;font-size:14px}
+.tabs.two{grid-template-columns:1fr 1fr}.tabs.three{grid-template-columns:1fr 1fr 1fr}#nav{margin-top:10px}
+.month{display:grid;grid-template-columns:44px 1fr 44px;gap:6px;margin:12px 0}#cards{display:grid;gap:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}summary{list-style:none}summary::-webkit-details-marker{display:none}
+.sub{padding-left:16px;cursor:default}
+:root{--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c5:#e87ba4;--other:#98a09b}
+.hero{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}.split{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.flag{border:1px dashed var(--c2);border-radius:8px;padding:8px;font-size:13px;font-weight:600;text-align:center;margin-bottom:8px}
+#donut{display:flex;justify-content:center}svg{display:block}
+svg .ax{fill:var(--mute);font-size:10px}svg .mid{fill:var(--ink);font-size:21px;font-weight:700}svg .gl{stroke:var(--line);stroke-width:1}
+svg .ln{fill:none;stroke-width:2;stroke-linejoin:round}svg .cur{stroke:var(--c2)}svg .prev{stroke:var(--other);stroke-dasharray:4 3}
+svg .area{fill:var(--c2);opacity:.12}svg .pt{fill:var(--c2);stroke:var(--card);stroke-width:2}svg .cross{stroke:var(--mute);stroke-width:1}
+.mon{cursor:pointer}.mon .hit{fill:transparent}.mon.sel .hit{fill:var(--line);opacity:.45}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--mute);margin-bottom:6px}.k{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}.k.dash{height:0;width:14px;border-top:2px dashed var(--other);border-radius:0;vertical-align:middle}
+.bar{display:block;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}.line{display:flex;justify-content:space-between;gap:10px}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.track{height:6px;margin:6px 0 4px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;border-radius:4px}
+.check{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px}.check input{width:auto}button.pay{width:auto;padding:6px 14px;border-color:var(--acc);color:var(--acc)}
+:root{color-scheme:light}
+:root[data-theme=dark]{--bg:#07100c;--card:#0f1a15;--ink:#eaf3ee;--mute:#8fa69b;--line:#1f3128;--acc:#2fd08a;--bad:#ff8a80;--c1:#3987e5;--c2:#d95926;--c3:#199e70;--c4:#c98500;--c5:#d55181;--other:#6f7873;color-scheme:dark}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}#theme,#privacy{width:auto;margin:0;padding:6px 12px;font-size:13px}.headBtns{display:flex;gap:6px}
+.cols>div{min-width:0}
+@media(orientation:landscape) and (min-width:640px){
+main{max-width:1040px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+.cols:not(.hide){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.cols>div>h2:first-child{margin-top:8px}
+#nav{max-width:520px;margin:8px auto}
+}
+.card{border-radius:14px;box-shadow:0 1px 2px #0000000d,0 6px 18px #0000000d}
+.heroCard{background:linear-gradient(135deg,#0f6b4f,#0b4560);color:#fff;border:0;padding:16px}
+.heroCard .mute{color:#ffffffd9}.heroCard .hero{font-size:36px;letter-spacing:-.5px}.heroCard .split{border-color:#ffffff33}.heroCard .big.out{color:#ffd2cc}
+.heroCard .in,.heroCard .out:not(.big){display:inline-block;background:#fff;border-radius:99px;padding:0 8px;font-weight:600}.heroCard .in{color:#0f6b4f}.heroCard .out:not(.big){color:#b3362b}
+.meter{height:10px;border-radius:99px;background:#ffffff33;overflow:hidden;margin:12px 0 4px}.meter i{display:block;height:100%;border-radius:99px;background:#7ee2b8;animation:grow .7s ease-out}.meter i.over{background:#ffc14d}
+#calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.dow{text-align:center;font-size:11px;color:var(--mute)}
+.day{width:100%;aspect-ratio:1;padding:0;border:0;border-radius:8px;font-size:12px;color:var(--ink);background:color-mix(in srgb,var(--line) 55%,var(--card))}
+.day.l1{background:color-mix(in srgb,var(--c2) 18%,var(--card))}.day.l2{background:color-mix(in srgb,var(--c2) 38%,var(--card))}.day.l3{background:color-mix(in srgb,var(--c2) 62%,var(--card))}.day.l4{background:color-mix(in srgb,var(--c2) 88%,var(--card));font-weight:700}
+.day.future{background:none;border:1px dashed var(--line);color:var(--mute)}.day.pick{outline:2px solid var(--ink);outline-offset:1px}
+.scale{display:flex;gap:4px;align-items:center;justify-content:flex-end;margin:8px 0}.scale .day{width:12px;height:12px;border-radius:3px}
+.who{display:flex;align-items:center;gap:10px;min-width:0}.tile{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;font-size:17px;background:color-mix(in srgb,var(--tint,var(--acc)) 16%,var(--card))}
+.arc{cursor:pointer;transition:opacity .2s}#donut svg{animation:pop .5s ease-out}.track i,#trend svg{animation:pop .5s ease-out}.track i{transform-origin:left}
+@keyframes grow{from{transform:scaleX(0);transform-origin:left}}@keyframes pop{from{opacity:0;transform:scale(.9)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.kpi{padding:10px 12px}.kpi .mute{font-size:12px}.kpi.warn{border-color:var(--bad)}
+.mover{margin-top:10px;font-size:14px}.axis{position:relative;height:8px;margin-top:4px;border-radius:4px;background:var(--line)}
+.axis::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--mute)}
+.axis div{position:absolute;top:0;bottom:0;animation:pop .5s ease-out}.upbar{left:50%;background:var(--c2);border-radius:0 4px 4px 0}.downbar{right:50%;background:var(--c1);border-radius:4px 0 0 4px}
+#weekdays{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:8px}.wd{padding:0;border:0;background:none;text-align:center;font-size:11px;color:var(--mute)}
+.wd .col{height:90px;display:flex;align-items:flex-end;justify-content:center;margin:2px 0}.wd .col div{width:70%;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--c2) 45%,var(--card))}.wd.top .col div{background:var(--c2)}.wd.top{color:var(--ink);font-weight:700}
+.tip{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:14px}.tip+.tip{border-top:1px solid var(--line)}
+#suggest{display:flex;gap:8px;overflow-x:auto;padding:6px 0 2px}.chip{flex:none;width:auto;display:flex;flex-direction:column;align-items:flex-start;padding:6px 12px;font-size:14px;border-radius:12px;white-space:nowrap}.chip .mute{font-size:12px}
+.budget{margin-top:10px}.budget .track{margin:8px 0 6px}.mini{width:auto;padding:5px 12px;font-size:13px}.actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.hints{font-size:13px;margin-top:4px}.near{color:#a86f00}textarea{font:inherit;width:100%;margin-top:8px;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.searchRow{display:flex;gap:8px;margin-bottom:8px}.searchRow input{flex:1;min-width:0}.searchRow select{width:auto}
+a.btn{display:block;text-align:center;margin-top:8px;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none}a.btn.hide{display:none}
+#types{grid-template-columns:repeat(5,minmax(0,1fr))}#types button{padding:8px 2px;font-size:13px}
+.draft.off{opacity:.55}.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px}.chip.picked{border-color:var(--acc);color:var(--acc)}.draft input[type=checkbox]{flex:0 0 22px;width:22px;height:22px;align-self:center;margin:0}
+.draft .searchRow{margin-bottom:6px}.draft .searchRow>*{flex:1;min-width:0;margin:0;width:auto}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;justify-content:center;align-items:flex-end}.sheet.hide{display:none}
+.sheetPanel{background:var(--bg);width:100%;max-width:1040px;height:94%;border-radius:18px 18px 0 0;display:flex;flex-direction:column}
+.sheetHead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}.sheetHead h2{margin:0}
+#draftList{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px;display:grid;gap:12px;align-content:start;grid-template-columns:minmax(0,1fr)}
+.sheetFoot{display:flex;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}.sheetFoot button{margin:0;flex:1}.sheetFoot .pri{flex:2}
+@media(min-width:720px){#draftList{grid-template-columns:repeat(2,minmax(0,1fr))}.sheet{align-items:center;padding:0 16px}.sheetPanel{height:90%;border-radius:18px}}
+.draft{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}
+#quick{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}#quick button{flex:1 0 auto;border-radius:999px}
+.swipe{position:relative;overflow:hidden}.swipe .row{position:relative;background:var(--bg);touch-action:pan-y;transition:transform .2s;-webkit-user-select:none;user-select:none}.swipe .row.drag{transition:none}
+.under{position:absolute;top:0;bottom:1px;width:130px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:14px;visibility:hidden}
+.under.again{left:0;background:var(--acc)}.under.del{right:0;background:var(--bad)}.swipe[data-side=again] .again,.swipe[data-side=del] .del{visibility:visible;opacity:.65}.swipe.armed .under{opacity:1}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:30;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--bg);white-space:nowrap;transform:translate(-50%,200%);opacity:0;visibility:hidden;transition:.25s}
+#toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}#toast button{width:auto;margin:0;padding:2px 4px;border:0;background:none;color:inherit;font-weight:700;text-decoration:underline}
+#fab{position:fixed;right:18px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:15;width:58px;height:58px;margin:0;padding:0;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:30px;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.25)}#fab.hide{display:none}
+@media(prefers-reduced-motion:no-preference){button:active,.row:active{filter:brightness(.94)}button:active{transform:scale(.97)}#fab:active{transform:scale(.92)}
+.cols>div{animation:rise .3s ease both}.cols>div+div{animation-delay:.06s}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.track i,.meter i{animation:grow .6s ease both}@keyframes grow{from{width:0}}}
+.tabs.five{grid-template-columns:repeat(4,1fr);display:grid;gap:6px}.tabs.five button{padding-left:2px;padding-right:2px;font-size:13px;min-width:0}.tabs.five.hide{display:none}
+.solo{max-width:560px;margin:0 auto}.headRow{display:flex;align-items:center;justify-content:space-between;gap:8px}.headRow h2{flex:1}.headRow button{width:auto;margin:0}
+#homeBills .card,#homeTop .card{margin-bottom:8px}
+#showAcc,#manageBtn{font-size:13px;padding:8px}@media(min-width:420px){#showAcc:not(.hide),#manageBtn{display:inline-block;width:calc(50% - 4px)}#manageBtn{float:right}#accForm,#manageBox{clear:both}}
+.pair{display:flex;gap:8px;margin-top:8px}.pair button{flex:1;margin:0}#billSuggest .card{margin-bottom:8px}
+.card{border-radius:18px;padding:14px}input,select,button,textarea,a.btn{border-radius:12px}
+:root[data-theme=dark] .card{box-shadow:none}:root[data-theme=dark] button.pri,:root[data-theme=dark] #fab,:root[data-theme=dark] .under.again{color:#04140c}
+.heroCard{background:radial-gradient(120% 140% at 100% 0,#14684a 0,#0c2f22 55%,#0a1f17 100%);border:1px solid #1d4a37}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:inline-block;vertical-align:-3px}
+button>.ic+*,button>.ic{margin-right:6px}#privacy .ic,#theme .ic{margin:0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}.stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px;background:#ffffff12;border:1px solid #ffffff22;color:#fff;text-align:left;min-width:0}
+.stat .num{font-weight:700;font-size:clamp(12px,3.6vw,16px)}.stat .mute{font-size:11px;margin:0}.stat.inc>.mute:first-child::before,.stat.exp>.mute:first-child::before,.stat.sav>.mute:first-child::before{content:"● ";color:#4fe0a0}.stat.exp>.mute:first-child::before{color:#ff8a80}.stat.sav>.mute:first-child::before{color:#7db8ff}
+#homeHero{margin-top:10px}#homeHero .meter{background:var(--line)}#homeHero .meter i{background:var(--acc)}#homeHero .meter i.over{background:#eda100}
+#span{margin-top:14px}.spanNav{display:grid;grid-template-columns:44px 1fr 44px;gap:6px;align-items:center;margin:8px 0;text-align:center;font-weight:600;font-size:14px}.spanNav button:disabled{opacity:.35}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.trio .num{font-weight:600;font-size:clamp(12px,3.6vw,16px)}
+.spark{display:flex;align-items:flex-end;gap:2px;height:84px;margin-top:10px}.spark button{flex:1;min-width:0;height:100%;padding:0;margin:0;border:0;border-radius:0;background:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch}.spark i{display:block;border-radius:4px 4px 0 0;background:var(--c2);opacity:.75}.spark button.on i{opacity:1;outline:2px solid var(--ink)}.spark span{font-size:11px;color:var(--mute)}
+#nav.tabs.five{position:fixed;left:0;right:0;bottom:0;z-index:14;max-width:none;margin:0;gap:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+#nav button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;font-size:11px;padding:6px 2px;color:var(--mute);min-width:0}#nav button .ic{width:22px;height:22px}#nav button>*{margin:0}#nav button>span{margin:0}#nav button.on{color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
+main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+#fab{bottom:calc(78px + env(safe-area-inset-bottom))}#toast{bottom:calc(146px + env(safe-area-inset-bottom))}#toast.on{transform:translate(-50%,0)}
+@media(min-width:900px){body{padding-left:96px}#nav.tabs.five{top:0;right:auto;width:96px;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:8px;border-top:0;border-right:1px solid var(--line)}#nav.tabs.five.hide{display:none}
+main{padding-bottom:40px}#fab,#toast{bottom:24px}#toast{left:calc(50% + 48px)}}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.picks button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:6px;padding:16px;--t:var(--acc);background:color-mix(in srgb,var(--t) 12%,var(--card));border-color:color-mix(in srgb,var(--t) 35%,var(--card))}
+.picks button .ic{width:28px;height:28px;color:var(--t)}.picks [data-pick=expense]{--t:#ff6b81}.picks [data-pick=save]{--t:#37b7ff}.picks [data-pick=transfer]{--t:#8c8cff}
+#chooser{align-items:center;padding:16px}#chooser .card{width:100%;max-width:440px;background:var(--bg)}
+.tagChips{display:flex;gap:6px;overflow-x:auto;padding:4px 0}.tagChips button{flex:none;width:auto;padding:4px 12px;font-size:13px;border-radius:99px}
+.alloc{display:flex;gap:2px;height:14px;border-radius:99px;overflow:hidden;background:var(--line);margin:4px 0}.alloc i{display:block;height:100%}
+#app,#ioSheet,#syncSheet,#chooser{padding:0}#app,#ioSheet,#syncSheet{align-items:flex-end}
+.formPanel{background:var(--bg);width:100%;max-width:520px;max-height:92%;overflow-y:auto;overscroll-behavior:contain;border-radius:22px 22px 0 0;padding:4px 14px calc(20px + env(safe-area-inset-bottom))}
+@media(min-width:720px){#app,#ioSheet,#syncSheet{align-items:center;padding:16px}.formPanel{border-radius:22px;border:1px solid var(--line)}}
+#chooser{padding:16px}#chooser>.card{max-height:92%;overflow-y:auto}.entryMore{margin-top:4px}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}.duo>*{min-width:0}#form .duo input{height:46px}#amount{font-size:20px;font-weight:700}
+#form[data-type=expense] .pri{background:#c8324c;border-color:#c8324c;color:#fff}#form[data-type=income] .pri{background:#0b7a52;border-color:#0b7a52;color:#fff}#form[data-type=save] .pri{background:#0d6fa8;border-color:#0d6fa8;color:#fff}#form[data-type=transfer] .pri{background:#5a54c9;border-color:#5a54c9;color:#fff}
+.tile.brand{overflow:hidden;font-size:12px;font-weight:800;color:#fff;background:hsl(var(--h,160) 45% 36%)}.tile.brand img{width:100%;height:100%;object-fit:contain;background:#fff}
+.accHead{display:flex;align-items:center;gap:8px}.accHead .tile{width:28px;height:28px;border-radius:8px;font-size:11px}
+#fab.badge::after{content:"";position:absolute;top:4px;right:4px;width:12px;height:12px;border-radius:50%;background:#eda100}
+body.modal{overflow:hidden}
+#showAcc:not(.hide),#manageBtn,#logoBtn{display:block;width:100%}#logoBtn{font-size:13px;padding:8px}
+#quick{flex-wrap:nowrap}#quick button{flex:1 1 0;min-width:0;padding-left:0;padding-right:0}#quick button:last-child{flex:0 0 40px}
+#types{gap:4px}#types button{min-width:0;padding-left:0;padding-right:0}@media(max-width:420px){#types button{font-size:12px}}
+#quickPay .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 2px}#quickPay button{padding:10px 4px}#quickPay b,#quickPay span{display:block}#quickPay span{font-size:12px}
+</style></head><body><main>
+<header><h1>Arivo</h1><div class="headBtns"><button type="button" id="privacy"></button><button type="button" id="theme"></button></div></header><div class="mute" id="mode"></div>
+
+<form id="login" class="card hide">
+<label>Email<input id="email" type="email" autocomplete="username" required></label>
+<label>Password<input id="pass" type="password" autocomplete="current-password" required></label>
+<button class="pri">Masuk</button></form>
+
+<nav class="tabs five hide" id="nav"><button type="button" data-v="home">Home</button><button type="button" data-v="bills">Bills</button><button type="button" data-v="budget">Budget</button><button type="button" data-v="report">Reports</button></nav>
+
+<div id="report" class="hide cols"><div>
+<div class="month"><button type="button" id="prev" aria-label="Bulan sebelumnya">‹</button><input id="rMonth" type="month"><button type="button" id="next" aria-label="Bulan berikutnya">›</button></div>
+<div class="tabs two" id="cycle" style="margin:6px 0 2px"><button type="button" data-v="pay">Gajian</button><button type="button" data-v="cal">Kalender</button></div>
+<div class="mute" id="rRange" style="text-align:center;margin-bottom:8px"></div>
+<button type="button" id="sampleBtn" style="margin-bottom:8px">Lihat dengan data contoh</button>
+<div id="sampleNote" class="flag hide">DATA CONTOH, bukan transaksi Anda. Tidak disimpan.</div>
+<div id="cards" class="card heroCard"></div>
+<div class="grid" id="kpis" style="margin-top:10px"></div>
+<h2>Insights</h2><div class="card" id="tips"></div>
+<h2>Cash Flow</h2><div class="card"><div id="flow"></div></div>
+<h2>Spending Calendar</h2><div class="card"><div id="calendar"></div><div class="scale mute"><span>sedikit</span><i class="day l1"></i><i class="day l2"></i><i class="day l3"></i><i class="day l4"></i><span>banyak</span></div><div class="mute" id="calRead"></div></div>
+<h2>Spending Pace</h2><div class="card"><div class="legend"><span><i class="k" style="background:var(--c2)"></i><span id="legCur"></span></span><span><i class="k dash"></i><span id="legPrev"></span></span></div><div id="daily"></div><div class="mute" id="dailyRead"></div></div>
+<h2>Daily Pattern</h2><div class="card"><div id="weekdays"></div><div class="mute" id="wdRead"></div><div class="mute" style="font-size:12px">Belanja rutin, tanpa sewa dan dana darurat.</div></div>
+</div><div>
+<h2>Category Movers</h2><div class="card"><div class="mute" id="moversNote"></div><div id="movers"></div></div>
+<h2>Breakdown</h2>
+<div class="tabs three" id="by"><button type="button" data-v="category">Kategori</button><button type="button" data-v="account">Akun</button><button type="button" data-v="vendor">Vendor</button></div>
+<div class="tabs two" id="kind" style="margin:6px 0"><button type="button" data-v="expense">Pengeluaran</button><button type="button" data-v="income">Pemasukan</button></div>
+<div class="card"><div id="donut"></div><p class="mute" id="insight"></p><div id="detail"></div></div>
+<h2>6-Month Trend</h2><div class="card"><div class="legend"><span><i class="k" style="background:var(--c1)"></i>Pemasukan</span><span><i class="k" style="background:var(--c2)"></i>Pengeluaran</span></div><div id="trend"></div><div class="mute" id="trendRead"></div></div>
+<h2>Top Transactions</h2><div id="biggest"></div>
+</div></div>
+
+<div id="bills" class="hide cols"><div>
+<div id="billSummary" class="card" style="margin-top:8px"></div>
+<div id="billSuggest"></div>
+<h2>Unpaid</h2><div id="billList"></div>
+<div id="billPaid"></div><div id="billLater"></div>
+</div><div>
+<h2 id="billTitle">Add Bill</h2>
+<form id="billForm" class="card">
+<label>Nama tagihan<input id="billName" maxlength="40" required autocomplete="off" placeholder="Kost, listrik, internet"></label>
+<label>Nominal (Rp)<input id="billAmount" inputmode="numeric" required autocomplete="off"></label>
+<label>Jatuh tempo<input id="billDue" type="date" required></label>
+<label class="check"><input id="billMonthly" type="checkbox" checked> Berulang tiap bulan</label>
+<label>Kategori<select id="billCat"></select></label>
+<label>Dibayar dari<select id="billAcc"></select></label>
+<button class="pri">Simpan tagihan</button>
+<a id="billCal" class="btn hide" target="_blank" rel="noopener">📅 Tambah pengingat ke Google Calendar</a>
+<button type="button" id="billDel" class="hide" style="margin-top:8px;color:var(--bad)">Hapus tagihan</button>
+<button type="button" id="billCancel" class="hide" style="margin-top:8px">Batal</button>
+</form><div id="billMsg" class="out"></div>
+<label>Tanggal gajian<input id="payday" type="number" min="1" max="31" inputmode="numeric"></label>
+</div></div>
+
+<div id="budget" class="hide cols"><div>
+<h2>Budgets</h2><div class="mute" id="budgetRange"></div><div id="allocation" class="card" style="margin-top:8px"></div><div id="budgetList"></div>
+<form id="ruleForm" class="card" style="margin-top:12px"><b>Bagi otomatis 50/30/20</b>
+<label>Pemasukan per periode (Rp)<input id="ruleIncome" inputmode="numeric" autocomplete="off"></label>
+<div id="rulePreview"></div>
+<div class="mute" style="font-size:12px">Keinginan: belanja, hiburan, travel, jajan, kopi, restoran. Tabungan: setoran target, dana darurat, investasi. Sisanya Kebutuhan.</div>
+<button class="pri">Terapkan</button><div id="ruleMsg" class="mute" role="status"></div></form>
+<form id="budgetForm" class="card" style="margin-top:12px">
+<label>Anggaran untuk<select id="budgetScope"></select></label>
+<label>Jumlah per periode (Rp)<input id="budgetAmount" inputmode="numeric" required autocomplete="off"></label>
+<button class="pri">Simpan anggaran</button><div id="budgetMsg" class="out"></div></form>
+</div><div>
+<h2>Savings Goals</h2><div id="goalList"></div>
+<h2 id="goalTitle">Add Goal</h2>
+<form id="goalForm" class="card">
+<label>Nama target<input id="goalName" maxlength="40" required autocomplete="off" placeholder="Dana darurat, liburan"></label>
+<label>Target (Rp)<input id="goalTarget" inputmode="numeric" autocomplete="off"></label>
+<label>Sudah terkumpul sebelumnya (Rp)<input id="goalOpening" inputmode="numeric" autocomplete="off" placeholder="0"></label>
+<label>Tenggat (opsional)<input id="goalDeadline" type="date"></label>
+<button class="pri">Simpan target</button><button type="button" id="goalCancel" class="hide" style="margin-top:8px">Batal</button><div id="goalMsg" class="out"></div></form>
+<h2>Reminders</h2><a id="dailyCal" class="btn" target="_blank" rel="noopener">📅 Ingatkan catat tiap 21.45 (Google Calendar)</a>
+</div></div>
+
+<div id="home" class="hide cols"><div>
+<div id="reminders"></div>
+<div id="homeAssets" class="card heroCard" style="margin-top:8px"></div>
+<div id="homeHero" class="card"></div>
+<div class="tabs three" id="span"><button type="button" data-v="day">Hari</button><button type="button" data-v="week">Minggu</button><button type="button" data-v="month">Bulan</button></div>
+<div class="spanNav"><button type="button" id="spanPrev" aria-label="Sebelumnya">‹</button><div id="spanTitle"></div><button type="button" id="spanNext" aria-label="Berikutnya">›</button></div>
+<div id="homeRange" class="card"></div>
+<div id="homeTips"></div>
+<h2>Accounts <span id="total" class="hide"></span></h2><div class="grid" id="balances"></div>
+<button type="button" id="showAcc" style="margin-top:8px">+ Tambah akun</button>
+<form id="accForm" class="card hide" style="margin-top:8px">
+<label>Nama akun<input id="accName" maxlength="30" required autocomplete="off"></label>
+<label>Saldo awal (Rp)<input id="accOpening" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+<button class="pri">Simpan akun</button><button type="button" id="accCancel" style="margin-top:8px">Batal</button>
+<div id="accMsg" class="out"></div></form>
+
+<button type="button" id="manageBtn" style="margin-top:8px">⚙️ Kelola akun &amp; kategori</button>
+<div id="manageBox" class="card hide" style="margin-top:8px">
+<label>Yang dikelola<select id="mKind"><option value="account">Akun</option><option value="category">Kategori</option></select></label>
+<label>Pilih<select id="mItem"></select></label>
+<div class="mute" id="mInfo"></div>
+<label>Nama<input id="mName" maxlength="40" autocomplete="off"></label>
+<button type="button" id="mRename">Simpan nama</button>
+<label id="mTargetWrap">Kalau dihapus, pindahkan catatan ke<select id="mTarget"></select></label>
+<button type="button" id="mDelete" style="margin-top:8px">Hapus</button>
+<div id="mMsg" class="near" role="status"></div></div>
+<button type="button" id="logoBtn" style="margin-top:8px">Pasang logo bank / merchant</button>
+<div id="logoBox" class="card hide" style="margin-top:8px"><div class="mute">Pilih nama, lalu pilih gambar logo dari galeri Anda. Tersimpan hanya di perangkat ini.</div><label>Bank atau merchant<select id="logoName"></select></label><button type="button" id="logoPick">Pilih gambar untuk nama ini</button><button type="button" id="logoMany" class="pri">Pasang banyak logo sekaligus</button><div class="mute">Beri nama file sesuai bank atau merchant, misalnya btn.png, gopay.png, indomaret.jpg.</div><input id="logoFiles" type="file" accept="image/*" multiple class="hide" aria-label="Banyak gambar logo"><button type="button" id="logoDrop" style="margin-top:8px">Pakai inisial lagi</button><input id="logoFile" type="file" accept="image/*" class="hide" aria-label="Gambar logo"><div id="logoMsg" class="mute" role="status"></div></div>
+</div><div>
+<div id="homeBills"></div>
+<div id="homeTop"></div>
+<div class="headRow"><h2>Recent Transactions</h2><button type="button" id="seeAll" class="mini">Lihat semua</button></div>
+<div id="recent"></div>
+<button type="button" id="ioBtn" style="margin-top:8px">Impor &amp; ekspor data</button>
+<button type="button" id="syncBtn" style="margin-top:8px">Sinkron Google Sheets &amp; email bank</button>
+<button type="button" id="testData" class="hide" style="margin-top:8px">🧪 Isi catatan demo dengan data Finku</button>
+</div></div>
+
+<div id="app" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="formTitle"><div class="formPanel">
+<div class="headRow"><h2 id="formTitle">New Transaction</h2><button type="button" id="formClose" class="mini" aria-label="Tutup">✕</button></div>
+<form id="form" class="card">
+<div class="tabs" id="types"></div>
+<div id="suggestWrap" class="hide"><div class="mute" style="font-size:13px;margin-top:10px">Saran dari riwayat, ketuk untuk mengisi</div><div id="suggest"></div></div>
+<div class="duo"><label><span id="amtLabel">Nominal (Rp)</span><input id="amount" inputmode="numeric" required autocomplete="off"></label><label>Tanggal<input id="date" type="date" required></label></div>
+<div id="quick"></div>
+<label class="f-cat">Deskripsi / vendor<input id="vendor" list="vendors" autocomplete="off"></label><datalist id="vendors"></datalist>
+<label class="f-cat">Kategori<select id="category"></select></label>
+<div id="budgetHint" class="hints"></div>
+<label class="f-cat hide" id="newCatLabel">Nama kategori baru<input id="newCat" autocomplete="off"></label>
+<label id="accLabel">Akun<select id="account"></select></label>
+<label class="f-transfer">Ke akun<select id="to"></select></label>
+<label class="f-save hide">Target tabungan<select id="goal"></select></label>
+<label class="f-save hide">Arah<select id="saveDir"><option value="in">Setor ke tabungan</option><option value="out">Tarik dari tabungan</option></select></label>
+<div id="feeWrap"><label class="f-transfer">Biaya admin (Rp, opsional)<input id="fee" inputmode="numeric" autocomplete="off" placeholder="0"></label></div>
+<label>Catatan<input id="note" autocomplete="off"></label>
+<label>Tag (pisahkan dengan koma)<input id="tags" autocomplete="off" autocapitalize="off" placeholder="mudik, kantor"></label><div id="tagPick" class="tagChips"></div>
+<button class="pri">Simpan</button>
+<button type="button" id="del" class="hide" style="margin-top:8px;color:var(--bad)">Hapus</button>
+<button type="button" id="cancel" class="hide" style="margin-top:8px">Batal</button>
+</form><div id="msg"></div>
+</div></div>
+
+<div id="history" class="hide solo">
+<button type="button" id="backHome" class="mini" style="margin-top:8px">‹ Home</button>
+<h2>Transactions</h2>
+<div class="searchRow"><input id="search" type="search" placeholder="Cari vendor, kategori, nominal" aria-label="Cari transaksi"><select id="searchType" aria-label="Jenis"><option value="">Semua</option><option value="expense">Keluar</option><option value="income">Masuk</option><option value="transfer">Transfer</option><option value="save">Tabungan</option></select></div><div class="mute" id="searchInfo"></div>
+<div id="tagFilter" class="tagChips"></div>
+<input id="month" type="month"><div class="mute" id="range"></div>
+<div class="grid" style="margin-top:8px"><div class="card"><div class="mute">Pemasukan</div><div class="big in" id="sumIn"></div></div>
+<div class="card"><div class="mute">Pengeluaran</div><div class="big out" id="sumOut"></div></div></div>
+<div class="mute" style="font-size:12px">Geser baris ke kiri untuk hapus, ke kanan untuk catat lagi.</div>
+<div id="list"></div>
+</div>
+</main>
+<button type="button" id="fab" class="hide" aria-label="Catat transaksi">+</button>
+<div id="toast" role="status"></div>
+<div id="syncSheet" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="syncTitle"><div class="formPanel">
+<div class="headRow"><h2 id="syncTitle">Google Sheets Sync</h2><button type="button" id="syncClose" class="mini" aria-label="Tutup">✕</button></div>
+<div class="card"><div class="mute">Isi alamat web app dan kunci API dari Apps Script Anda. Keduanya hanya disimpan di perangkat ini.</div>
+<label>Alamat web app<input id="syncUrl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+<label>Kunci API<input id="syncKey" type="password" autocomplete="off"></label>
+<button type="button" id="syncSave" class="pri">Simpan dan sinkronkan</button>
+<button type="button" id="syncScan" style="margin-top:8px">Periksa email bank sekarang</button>
+<button type="button" id="syncReset" style="margin-top:8px">Ambil ulang dari Sheets</button>
+<button type="button" id="syncOff" style="margin-top:8px">Putuskan sambungan</button>
+<div id="syncMsg" class="mute" role="status" style="margin-top:8px"></div></div>
+</div></div>
+<div id="ioSheet" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="ioTitle"><div class="formPanel">
+<div class="headRow"><h2 id="ioTitle">Import &amp; Export</h2><button type="button" id="ioClose" class="mini" aria-label="Tutup">✕</button></div>
+<div class="card"><b>Impor dari Finku atau lainnya</b><div class="mute">Berkas CSV, Excel (.xlsx), atau cadangan Arivo (.json). Anda bisa cek hasilnya sebelum disimpan.</div>
+<button type="button" id="ioPick" class="pri">Pilih berkas</button><input id="ioFile" type="file" accept=".csv,.tsv,.txt,.xlsx,.json" class="hide" aria-label="Berkas impor">
+<button type="button" id="ioRestore" class="hide" style="margin-top:8px;color:var(--bad)"></button>
+<div id="ioStep" class="hide"><div id="ioMap" class="duo"></div><label>Akun bila kolom akun kosong<select id="ioAccount"></select></label>
+<label class="check" id="ioClearWrap"><input type="checkbox" id="ioClear"> Hapus data uji Finku dulu</label>
+<div id="ioPreview" style="margin-top:10px"></div><button type="button" id="ioGo" class="pri">Impor</button></div></div>
+<div class="card" style="margin-top:10px"><b>Ekspor</b><button type="button" id="ioCsv" style="margin-top:8px">Unduh CSV (bisa dibuka di Excel)</button><button type="button" id="ioBackup" style="margin-top:8px">Unduh cadangan lengkap (.json)</button></div>
+<div id="ioMsg" class="near" role="status"></div></div></div>
+<div id="chooser" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="chooserTitle"><div class="card">
+<div class="headRow"><h2 id="chooserTitle">New Transaction</h2><button type="button" id="chooserClose" class="mini">Tutup</button></div>
+<div class="picks"><button type="button" data-pick="expense"><b>Keluar</b><span class="mute">Belanja, makan, tagihan</span></button><button type="button" data-pick="income"><b>Masuk</b><span class="mute">Gaji, bonus, uang masuk</span></button><button type="button" data-pick="save"><b>Tabung</b><span class="mute">Sisihkan ke target</span></button><button type="button" data-pick="transfer"><b>Transfer</b><span class="mute">Pindah antar akun</span></button></div>
+<div class="entryMore">
+<div id="quickPay"></div>
+<button type="button" id="shotBtn" style="margin-top:8px">📷 Impor screenshot GoPay / e-Money</button>
+<input id="shots" type="file" accept="image/*" multiple class="hide" aria-label="Screenshot riwayat GoPay atau e-Money">
+<div id="importMsg" class="mute" role="status"></div>
+<button type="button" id="draftOpen" class="pri hide" style="margin-top:8px"></button>
+<button type="button" id="pasteBtn" style="margin-top:8px">📋 Catat dari teks / screenshot</button>
+<div id="pasteBox" class="card hide" style="margin-top:8px"><div class="mute">Salin teks notifikasi atau email. Untuk screenshot di iPad/iPhone: buka gambarnya, tekan lama teksnya, Salin, lalu tempel di sini.</div>
+<textarea id="pasteText" rows="5" aria-label="Teks bukti transaksi"></textarea><button type="button" id="pasteGo" class="pri">Isi form</button><div id="pasteMsg" class="out"></div></div>
+</div></div></div>
+<div id="draftSheet" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+<div class="sheetPanel">
+<div class="sheetHead"><div><h2 id="sheetTitle">Transaction Drafts</h2><div class="mute" id="sheetMsg" role="status"></div></div><button type="button" id="draftClose" class="mini">Tutup</button></div>
+<div id="draftList"></div>
+<div class="sheetFoot"><button type="button" id="draftDrop">Buang semua</button><button type="button" id="draftSave" class="pri">Simpan</button></div>
+</div></div>
+<script src="config.js"></script>
+<script src="ledger.js"></script>
+<script src="data-finku.js"></script>
+<script src="charts.js"></script>
+<script src="parse.js"></script>
+<script src="plan.js"></script>
+<script src="gopay.js"></script>
+<script src="import.js"></script>
+<script src="manage.js"></script>
+<script src="ux.js"></script>
+<script src="home.js"></script>
+<script src="insights.js"></script>
+<script src="shell.js"></script>
+<script src="brand.js"></script>
+<script src="io.js"></script>
+<script src="livin.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body></html>

@@ -1,0 +1,311 @@
+/**
+ * Arivo API + pembaca email bank. Tempel di Apps Script milik Google Sheets Anda.
+ * Jalankan setup() sekali, lalu Deploy > Web app (Execute as: Me, Access: Anyone).
+ * Rahasia disimpan di Script Properties, bukan di kode.
+ */
+const SHEETS = {
+  transaksi: ['id', 'tanggal', 'jenis', 'akun', 'ke_akun', 'kategori', 'vendor', 'catatan', 'nominal', 'tag', 'tagihan_id', 'bulan_tagihan', 'target_id', 'sumber', 'merchant', 'diubah', 'dihapus'],
+  draf: ['id', 'tanggal', 'jam', 'jenis', 'akun', 'ke_akun', 'kategori', 'vendor', 'catatan', 'nominal', 'sumber', 'merchant', 'status', 'alasan', 'dibuat'],
+  aturan: ['kata_kunci', 'vendor', 'kategori'],
+  pengaturan: ['kunci', 'nilai']
+};
+// Aturan awal yang umum. Aturan pribadi ditambahkan langsung di tab "aturan", bukan di kode.
+const DEFAULT_RULES = [
+  ['kopi|coffee|kenangan|tuku', '', 'Coffee Shop'], ['spbu|pertamina|shell', 'Pertamina', 'Fuel'],
+  ['alfamart|alfamidi', 'Alfamart', 'Jajan'], ['indomaret', 'Indomaret', 'Jajan'], ['shopee', 'Shopee', 'Others'],
+  ['vape', '', 'E-Cigarettes & Vape'], ['barber|salon|pangkas', '', 'Salon'], ['apotek|farma', '', 'Pharmacy'],
+  ['warung|warteg|resto|burger|ayam|nasi|bakso|mie|sambel|telor', '@waktu', 'Food & Beverage'],
+  ['listrik|pln', 'PLN', 'Electricity'], ['pulsa|paket data|internet', '', 'Phone, Mobile & Internet']
+];
+
+// ---------- Pemasangan ----------
+function setup() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(SHEETS).forEach(name => {
+    const sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    if (sh.getLastRow() === 0) {
+      sh.getRange(1, 1, sh.getMaxRows(), SHEETS[name].length).setNumberFormat('@'); // teks apa adanya
+      sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]);
+      sh.setFrozenRows(1);
+      if (name === 'aturan') sh.getRange(2, 1, DEFAULT_RULES.length, 3).setValues(DEFAULT_RULES);
+    }
+  });
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('KUNCI')) props.setProperty('KUNCI', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
+  if (!props.getProperty('MULAI')) props.setProperty('MULAI', ymd_(new Date())); // email sebelum hari ini diabaikan
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'scanEmail').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('scanEmail').timeBased().everyHours(1).create();
+  Logger.log('Kunci API (simpan, jangan dibagikan): ' + props.getProperty('KUNCI'));
+}
+
+// ---------- API ----------
+function doGet() { return json_({ ok: true, app: 'arivo' }); } // tidak memuat data
+
+function doPost(e) {
+  let body;
+  try { body = JSON.parse(e.postData.contents); } catch (x) { return json_({ ok: false, error: 'format' }); }
+  const key = PropertiesService.getScriptProperties().getProperty('KUNCI');
+  if (!key || body.key !== key) return json_({ ok: false, error: 'kunci salah' });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const fn = ACTIONS[body.action];
+    if (!fn) return json_({ ok: false, error: 'aksi tidak dikenal' });
+    return json_(Object.assign({ ok: true }, fn(body)));
+  } catch (x) {
+    return json_({ ok: false, error: String(x && x.message || x) });
+  } finally { lock.releaseLock(); }
+}
+
+const ACTIONS = {
+  ping: () => ({}),
+  pull: () => ({
+    transaksi: transactions_(),
+    draf: drafts_(),
+    state: state_()
+  }),
+  // body: { upsert: [baris], remove: [id], state: {..} }
+  push: b => {
+    const rows = read_('transaksi'), byId = {};
+    rows.forEach(r => byId[r.id] = r);
+    const now = new Date().toISOString(), add = [];
+    (b.upsert || []).forEach(r => {
+      const clean = validate_(r), old = byId[clean.id];
+      Object.assign(clean, { diubah: now, dihapus: '' });
+      if (old) write_('transaksi', old._row, clean); else { add.push(clean); byId[clean.id] = clean; }
+    });
+    append_('transaksi', add);
+    (b.remove || []).forEach(id => {
+      const old = byId[id];
+      if (old && old._row) write_('transaksi', old._row, Object.assign({}, old, { dihapus: now }));
+    });
+    close_((b.upsert || []).map(r => r.sumber).filter(Boolean), 'dicatat');
+    if (b.state) saveState_(b.state);
+    return { saved: (b.upsert || []).length, removed: (b.remove || []).length };
+  },
+  // body: { rows: [draf] }  dipakai untuk menitipkan draf dari luar (mis. asisten)
+  addDrafts: b => ({ added: addDrafts_(b.rows || []) }),
+  rejectDrafts: b => { close_(b.sumber || [], 'ditolak'); return {}; },
+  scanEmail: () => ({ added: scan_() })
+};
+
+function validate_(r) {
+  const types = ['expense', 'income', 'transfer', 'adjust', 'save'];
+  if (!r || !/^\d{4}-\d{2}-\d{2}$/.test(r.tanggal)) throw new Error('tanggal tidak valid');
+  if (types.indexOf(r.jenis) < 0) throw new Error('jenis tidak valid');
+  const amount = Number(r.nominal);
+  if (!Number.isInteger(amount) || amount === 0) throw new Error('nominal tidak valid');
+  if (!r.akun) throw new Error('akun kosong');
+  return Object.assign({}, r, { id: r.id || Utilities.getUuid(), nominal: amount });
+}
+
+// ---------- Sheet ----------
+function sheet_(name) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!sh) throw new Error('tab "' + name + '" belum ada, jalankan setup()');
+  return sh;
+}
+function read_(name) {
+  const sh = sheet_(name), head = SHEETS[name], n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, head.length).getValues().map((v, i) => {
+    const o = { _row: i + 2 };
+    head.forEach((h, j) => {
+      let x = v[j];
+      if (x instanceof Date) x = ymd_(x);
+      o[h] = h === 'nominal' ? Number(x) || 0 : String(x === null || x === undefined ? '' : x);
+    });
+    return o;
+  });
+}
+// Teks dari email tidak boleh dibaca Sheets sebagai rumus
+function safe_(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; }
+function values_(name, o) { return SHEETS[name].map(h => safe_(o[h] === undefined || o[h] === null ? '' : o[h])); }
+function write_(name, row, o) { sheet_(name).getRange(row, 1, 1, SHEETS[name].length).setValues([values_(name, o)]); }
+function append_(name, list) {
+  if (!list.length) return;
+  const sh = sheet_(name), start = sh.getLastRow() + 1, width = SHEETS[name].length;
+  if (start + list.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), start + list.length - sh.getMaxRows());
+  sh.getRange(start, 1, list.length, width).setNumberFormat('@').setValues(list.map(o => values_(name, o)));
+}
+// Baris yang diketik langsung di sheet belum punya id: beri id di sini
+function transactions_() {
+  return read_('transaksi').filter(r => r.tanggal && !r.dihapus).map(r => {
+    if (!r.id) { r.id = Utilities.getUuid(); write_('transaksi', r._row, r); }
+    delete r._row; delete r.dihapus;
+    return r;
+  });
+}
+function state_() {
+  const parts = read_('pengaturan').filter(r => /^state\d+$/.test(r.kunci)).sort((a, b) => a.kunci.slice(5) - b.kunci.slice(5));
+  return parts.length ? JSON.parse(parts.map(p => p.nilai).join('')) : null;
+}
+function saveState_(state) {
+  const sh = sheet_('pengaturan'), text = JSON.stringify(state), rows = [];
+  for (let i = 0; i * 40000 < text.length; i++) rows.push({ kunci: 'state' + i, nilai: text.slice(i * 40000, (i + 1) * 40000) });
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).clearContent();
+  append_('pengaturan', rows);
+}
+
+// ---------- Draf ----------
+// Draf yang diketik langsung di sheet perlu penanda supaya bisa disetujui atau dibuang
+function drafts_() {
+  return read_('draf').filter(r => r.status === 'baru' && r.tanggal).map(r => {
+    if (!r.sumber) { r.sumber = 'sheet:' + Utilities.getUuid(); write_('draf', r._row, r); }
+    delete r._row;
+    return r;
+  });
+}
+function close_(sources, status) {
+  if (!sources.length) return;
+  const set = {};
+  sources.forEach(s => String(s).split(' ').forEach(x => set[x] = 1));
+  read_('draf').filter(r => r.status === 'baru' && r.sumber.split(' ').some(x => set[x]))
+    .forEach(r => write_('draf', r._row, Object.assign(r, { status })));
+}
+const minutes_ = t => /^\d\d:\d\d/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : -999;
+// Uang yang sama sering diberitahu dua bank (mis. kantor transfer lewat BNI ke BTN)
+function twin_(list, d) {
+  return list.find(x => x.jenis === 'income' && d.jenis === 'income' && x.akun === d.akun && x.tanggal === d.tanggal && Number(x.nominal) === d.nominal &&
+    Math.abs(minutes_(x.jam) - minutes_(d.jam)) <= 10 && x.bank !== d.bank);
+}
+function addDrafts_(rows) {
+  const drafts = read_('draf'), known = {};
+  drafts.concat(read_('transaksi')).forEach(r => String(r.sumber).split(' ').forEach(s => s && (known[s] = 1)));
+  drafts.forEach(x => x.bank = /bni/i.test(x.alasan) ? 'BNI' : 'BTN');
+  const add = [];
+  let count = 0;
+  rows.forEach(d => {
+    d = Object.assign({ id: Utilities.getUuid(), status: 'baru', dibuat: new Date().toISOString() }, d, { nominal: Number(d.nominal) });
+    if (!d.tanggal || !d.nominal || (d.sumber && known[d.sumber])) return;
+    const pair = twin_(drafts.concat(add), d);
+    if (pair) {
+      pair.sumber = (pair.sumber + ' ' + d.sumber).trim();
+      if (d.bank === 'BNI') Object.assign(pair, { vendor: d.vendor, kategori: d.kategori, catatan: d.catatan, merchant: d.merchant });
+      pair.bank = 'BNI';
+      if (!/BNI/.test(pair.alasan)) pair.alasan = (pair.alasan + ' BNI + BTN').trim();
+      if (pair._row) write_('draf', pair._row, pair);
+    } else { add.push(d); count++; }
+    if (d.sumber) known[d.sumber] = 1;
+  });
+  append_('draf', add);
+  return count;
+}
+
+// ---------- Email ----------
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
+// Menambah bank baru: tambah alamat pengirim di sini dan satu fungsi parser.
+const BANKS = [
+  { bank: 'BTN', from: 'balebybtn@btn.co.id', parse: parseBtn_ },
+  { bank: 'BNI', from: 'bnidirect@bni.co.id', parse: parseBni_ }
+];
+
+// Isi email (HTML atau teks bertabel) menjadi daftar sel, supaya label dan nilainya mudah dicari
+function cells_(body) {
+  return String(body).replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<\/(td|th|tr|p|div|h\d|li)>|<br\s*\/?>/gi, '|').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
+    .split(/[|\n]/).map(s => s.replace(/\*/g, x => x).replace(/\s+/g, ' ').trim()).filter(s => s && s !== ':' && !/^-{3,}$/.test(s));
+}
+function field_(cells, label) {
+  const i = cells.findIndex(c => c.replace(/\s*:$/, '').toLowerCase() === label.toLowerCase());
+  return i < 0 || i + 1 >= cells.length ? '' : cells[i + 1].replace(/^:\s*/, '');
+}
+// "Rp 20.000,00" (BTN) dan "IDR 310,600.00" (BNI)
+function money_(s) {
+  const n = String(s).replace(/[^\d.,]/g, '').replace(/[.,]\d{2}$/, '').replace(/[.,]/g, '');
+  return Number(n) || 0;
+}
+function when_(s) {
+  let m = String(s).match(/(\d{1,2})[\/-](\d{1,2})[\/-](20\d\d)\D+(\d\d:\d\d)/);
+  if (m) return { tanggal: m[3] + '-' + pad_(m[2]) + '-' + pad_(m[1]), jam: m[4] };
+  m = String(s).match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(20\d\d)\D+(\d\d:\d\d)/);
+  if (m && MONTHS[m[2].toLowerCase()]) return { tanggal: m[3] + '-' + pad_(MONTHS[m[2].toLowerCase()]) + '-' + pad_(m[1]), jam: m[4] };
+  return null;
+}
+const pad_ = n => ('0' + n).slice(-2);
+const ymd_ = d => Utilities.formatDate(d, 'Asia/Jakarta', 'yyyy-MM-dd');
+
+function parseBtn_(subject, cells) {
+  const f = l => field_(cells, l), text = cells.join(' '), at = when_(f('Tanggal/Waktu'));
+  if (!at) return []; // bukan notifikasi transaksi (mis. OTP)
+  const base = Object.assign({ akun: 'BTN', ke_akun: '', catatan: '' }, at);
+  const fee = money_(f('Biaya Admin') || f('Biaya Transfer'));
+  const withFee = (row, amount) => [Object.assign(row, { nominal: amount })].concat(fee ? [Object.assign({}, base, { jenis: 'expense', kategori: 'Admin Fees', vendor: row.ke_akun || row.vendor, merchant: '', nominal: fee, suffix: '#admin' })] : []);
+  if (f('Pembayaran Ke')) {
+    const merchant = f('Pembayaran Ke').replace(/\s+-\s+[^-]+$/, '').trim();
+    return [Object.assign(base, { jenis: 'expense', merchant, vendor: merchant, nominal: money_(f('Total') || f('Nominal')) })];
+  }
+  if (/transfer masuk/i.test(text)) {
+    const remark = f('Remark Transaksi');
+    return [Object.assign(base, { jenis: 'income', kategori: 'Incoming Transfer', merchant: '', vendor: 'Transfer masuk', catatan: remark === '-' ? '' : remark, nominal: money_(f('Nominal')) })];
+  }
+  if (f('Nama Penerima')) {
+    const to = f('Nama Penerima'), self = to.toLowerCase() === f('Nama Pengirim').toLowerCase();
+    return withFee(Object.assign(base, { jenis: 'expense', merchant: to, vendor: to, kategori: 'Others', alasan: self ? 'Transfer ke rekening sendiri, ubah jadi Transfer' : 'Cek kategorinya' }), money_(f('Nominal Transfer')));
+  }
+  if (f('Jenis Transaksi')) { // pembelian atau pembayaran tagihan
+    if (f('Status') && !/sukses|berhasil/i.test(f('Status'))) return [];
+    const kind = f('Jenis Transaksi'), amount = money_(f('Nominal Pembayaran') || f('Nominal'));
+    if (/gopay/i.test(kind)) return withFee(Object.assign(base, { jenis: 'transfer', ke_akun: 'GoPay', merchant: '', vendor: 'self' }), amount);
+    const wallet = /dana|ovo|shopee|linkaja/i.test(kind);
+    return withFee(Object.assign(base, { jenis: 'expense', merchant: kind, vendor: kind, kategori: wallet ? 'E-Wallet Top Up' : '', alasan: wallet ? 'Cek: top up atau bayar orang?' : '' }), amount);
+  }
+  // Jenis email baru: tetap jadi draf supaya tidak hilang
+  const amount = money_(f('Total') || f('Nominal'));
+  return amount ? [Object.assign(base, { jenis: 'expense', merchant: '', vendor: subject, kategori: 'Others', nominal: amount, alasan: 'Jenis email baru, cek semuanya' })] : [];
+}
+
+function parseBni_(subject, cells) {
+  const f = l => field_(cells, l), at = when_(f('Tanggal/Jam'));
+  if (!at || !/berhasil/i.test(f('Status'))) return [];
+  const clean = s => s.replace(/^[*\d\s\-]+/, '').trim();
+  const sender = clean(f('Pengirim')), receiver = clean(f('Penerima')), bank = f('Bank Penerima'), note = f('Keterangan Pembayaran');
+  const account = /tabungan negara|btn/i.test(bank) ? 'BTN' : 'BNI';
+  const category = /gaji|salary/i.test(note) ? 'Salary' : /bonus|thr\b/i.test(note) ? 'Bonus' : 'Incoming Transfer';
+  return [Object.assign({ jenis: 'income', akun: account, ke_akun: '', kategori: category, merchant: sender, vendor: sender, catatan: note, nominal: money_(f('Nominal')), alasan: receiver ? '' : 'Cek arah transaksinya' }, at)];
+}
+
+// Isi vendor dan kategori: riwayat merchant yang sama dulu, lalu tab "aturan"
+function classify_(d, history, rules) {
+  if (d.jenis === 'transfer' || d.kategori === 'Admin Fees') return d;
+  const name = (d.merchant || '').toLowerCase();
+  const past = name && history.filter(h => h.merchant.toLowerCase() === name && h.jenis === d.jenis).pop();
+  if (past) return Object.assign(d, { vendor: past.vendor, kategori: past.kategori });
+  for (const r of rules.slice().reverse()) { // aturan yang ditambahkan belakangan menang
+    let hit = false;
+    try { hit = r.kata_kunci && new RegExp(r.kata_kunci, 'i').test((d.merchant || '') + ' ' + (d.vendor || '')); } catch (e) {}
+    if (!hit) continue;
+    const hour = Number(String(d.jam).slice(0, 2));
+    const vendor = r.vendor === '@waktu' ? (hour < 11 ? 'Breakfast' : hour < 16 ? 'Lunch' : 'Dinner') : r.vendor;
+    return Object.assign(d, { vendor: vendor || d.vendor, kategori: r.kategori || d.kategori });
+  }
+  if (!d.kategori) Object.assign(d, { kategori: 'Others', alasan: d.alasan || 'Kategori belum dikenal' });
+  return d;
+}
+
+// Dijalankan pemicu tiap jam. Hanya membaca email dari bank di daftar BANKS; isi email tidak disimpan.
+function scanEmail() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { return scan_(); } finally { lock.releaseLock(); }
+}
+function scan_() {
+  const since = PropertiesService.getScriptProperties().getProperty('MULAI') || ymd_(new Date());
+  const history = read_('transaksi').filter(r => r.merchant && !r.dihapus), rules = read_('aturan');
+  const found = [];
+  GmailApp.search('from:(' + BANKS.map(b => b.from).join(' OR ') + ') newer_than:14d', 0, 100).forEach(thread => {
+    thread.getMessages().forEach(msg => {
+      const from = (msg.getFrom().match(/<([^>]+)>/) || [0, msg.getFrom()])[1].trim().toLowerCase();
+      const bank = BANKS.find(b => b.from === from);
+      if (!bank || ymd_(msg.getDate()) < since) return;
+      bank.parse(msg.getSubject(), cells_(msg.getBody())).forEach(d => {
+        const suffix = d.suffix || ''; delete d.suffix;
+        found.push(Object.assign(classify_(d, history, rules), { sumber: 'gmail:' + msg.getId() + suffix, bank: bank.bank, alasan: d.alasan || (bank.bank === 'BNI' ? 'BNI' : '') }));
+      });
+    });
+  });
+  found.sort((a, b) => (a.tanggal + a.jam).localeCompare(b.tanggal + b.jam));
+  return addDrafts_(found);
+}
+
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
