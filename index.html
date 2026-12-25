@@ -2,10 +2,10 @@
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Arivo">
-<title>Arivo</title><meta name="claude:search" content="Arivo, buku kas pribadi: catat pengeluaran, pemasukan, transfer dan penyesuaian saldo per akun. Tampilan ringkas untuk ponsel. Pencatat keuangan atau budget tracker."><link rel="manifest" href="manifest.webmanifest">
+<title>Arivo</title><meta name="claude:search" content="Arivo, buku kas pribadi: catat pengeluaran, pemasukan, transfer dan penyesuaian saldo per akun. Tampilan ringkas untuk ponsel. Pencatat keuangan atau budget tracker."><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/icon-180.png"><meta name="theme-color" content="#071D3B">
 <script>try{var t=localStorage.getItem('bukukas-theme');document.documentElement.dataset.theme=t||'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
 <style>
-:root{--bg:#f3f7f5;--card:#fff;--ink:#10201a;--mute:#5b6b63;--line:#dbe5e0;--acc:#0b7a52;--bad:#b3362b}
+:root{--bg:#f4f7fa;--card:#fff;--ink:#071d3b;--mute:#52627a;--line:#dbe3ec;--acc:#007a57;--bad:#b3362b;--brand:#00a878;--navy:#071d3b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
 main{max-width:520px;margin:auto;padding:16px 16px calc(32px + env(safe-area-inset-bottom))}
 h1{font-size:20px;margin:4px 0}h2{font-size:15px;margin:22px 0 8px}
@@ -37,7 +37,8 @@ svg .area{fill:var(--c2);opacity:.12}svg .pt{fill:var(--c2);stroke:var(--card);s
 .track{height:6px;margin:6px 0 4px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;border-radius:4px}
 .check{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px}.check input{width:auto}button.pay{width:auto;padding:6px 14px;border-color:var(--acc);color:var(--acc)}
 :root{color-scheme:light}
-:root[data-theme=dark]{--bg:#07100c;--card:#0f1a15;--ink:#eaf3ee;--mute:#8fa69b;--line:#1f3128;--acc:#2fd08a;--bad:#ff8a80;--c1:#3987e5;--c2:#d95926;--c3:#199e70;--c4:#c98500;--c5:#d55181;--other:#6f7873;color-scheme:dark}
+:root[data-theme=dark]{--bg:#061428;--card:#0b2344;--ink:#eef4fb;--mute:#93a7c4;--line:#1d3a61;--acc:#00c08a;--navy:#fff;--bad:#ff8a80;--c1:#3987e5;--c2:#d95926;--c3:#199e70;--c4:#c98500;--c5:#d55181;--other:#6f7873;color-scheme:dark}
+.brand{display:flex;align-items:center;gap:8px;letter-spacing:1px}.brand svg{width:34px;height:26px;fill:var(--brand)}.brand .navy{fill:var(--navy)}
 header{display:flex;justify-content:space-between;align-items:center;gap:10px}#theme,#privacy{width:auto;margin:0;padding:6px 12px;font-size:13px}.headBtns{display:flex;gap:6px}
 .cols>div{min-width:0}
 @media(orientation:landscape) and (min-width:640px){
@@ -47,9 +48,9 @@ main{max-width:1040px;padding-left:max(16px,env(safe-area-inset-left));padding-r
 #nav{max-width:520px;margin:8px auto}
 }
 .card{border-radius:14px;box-shadow:0 1px 2px #0000000d,0 6px 18px #0000000d}
-.heroCard{background:linear-gradient(135deg,#0f6b4f,#0b4560);color:#fff;border:0;padding:16px}
+.heroCard{background:linear-gradient(135deg,#00694c,#071d3b);color:#fff;border:0;padding:16px}
 .heroCard .mute{color:#ffffffd9}.heroCard .hero{font-size:36px;letter-spacing:-.5px}.heroCard .split{border-color:#ffffff33}.heroCard .big.out{color:#ffd2cc}
-.heroCard .in,.heroCard .out:not(.big){display:inline-block;background:#fff;border-radius:99px;padding:0 8px;font-weight:600}.heroCard .in{color:#0f6b4f}.heroCard .out:not(.big){color:#b3362b}
+.heroCard .in,.heroCard .out:not(.big){display:inline-block;background:#fff;border-radius:99px;padding:0 8px;font-weight:600}.heroCard .in{color:#00694c}.heroCard .out:not(.big){color:#b3362b}
 .meter{height:10px;border-radius:99px;background:#ffffff33;overflow:hidden;margin:12px 0 4px}.meter i{display:block;height:100%;border-radius:99px;background:#7ee2b8;animation:grow .7s ease-out}.meter i.over{background:#ffc14d}
 #calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.dow{text-align:center;font-size:11px;color:var(--mute)}
 .day{width:100%;aspect-ratio:1;padding:0;border:0;border-radius:8px;font-size:12px;color:var(--ink);background:color-mix(in srgb,var(--line) 55%,var(--card))}
@@ -98,12 +99,12 @@ a.btn{display:block;text-align:center;margin-top:8px;padding:10px;border-radius:
 #showAcc,#manageBtn{font-size:13px;padding:8px}@media(min-width:420px){#showAcc:not(.hide),#manageBtn{display:inline-block;width:calc(50% - 4px)}#manageBtn{float:right}#accForm,#manageBox{clear:both}}
 .pair{display:flex;gap:8px;margin-top:8px}.pair button{flex:1;margin:0}#billSuggest .card{margin-bottom:8px}
 .card{border-radius:18px;padding:14px}input,select,button,textarea,a.btn{border-radius:12px}
-:root[data-theme=dark] .card{box-shadow:none}:root[data-theme=dark] button.pri,:root[data-theme=dark] #fab,:root[data-theme=dark] .under.again{color:#04140c}
-.heroCard{background:radial-gradient(120% 140% at 100% 0,#14684a 0,#0c2f22 55%,#0a1f17 100%);border:1px solid #1d4a37}
+:root[data-theme=dark] .card{box-shadow:none}:root[data-theme=dark] button.pri,:root[data-theme=dark] #fab,:root[data-theme=dark] .under.again{color:#04162e}
+.heroCard{background:radial-gradient(120% 140% at 100% 0,#0f4a5c 0,#0b2344 55%,#071d3b 100%);border:1px solid #1d3a61}
 .ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:inline-block;vertical-align:-3px}
 button>.ic+*,button>.ic{margin-right:6px}#privacy .ic,#theme .ic{margin:0}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}.stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px;background:#ffffff12;border:1px solid #ffffff22;color:#fff;text-align:left;min-width:0}
-.stat .num{font-weight:700;font-size:clamp(12px,3.6vw,16px)}.stat .mute{font-size:11px;margin:0}.stat.inc>.mute:first-child::before,.stat.exp>.mute:first-child::before,.stat.sav>.mute:first-child::before{content:"● ";color:#4fe0a0}.stat.exp>.mute:first-child::before{color:#ff8a80}.stat.sav>.mute:first-child::before{color:#7db8ff}
+.stat .num{font-weight:700;font-size:clamp(12px,3.6vw,16px)}.stat .mute{font-size:11px;margin:0}.stat.inc>.mute:first-child::before,.stat.exp>.mute:first-child::before,.stat.sav>.mute:first-child::before{content:"● ";color:#00c08a}.stat.exp>.mute:first-child::before{color:#ff8a80}.stat.sav>.mute:first-child::before{color:#7db8ff}
 #homeHero{margin-top:10px}#homeHero .meter{background:var(--line)}#homeHero .meter i{background:var(--acc)}#homeHero .meter i.over{background:#eda100}
 #span{margin-top:14px}.spanNav{display:grid;grid-template-columns:44px 1fr 44px;gap:6px;align-items:center;margin:8px 0;text-align:center;font-weight:600;font-size:14px}.spanNav button:disabled{opacity:.35}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.trio .num{font-weight:600;font-size:clamp(12px,3.6vw,16px)}
@@ -124,7 +125,7 @@ main{padding-bottom:40px}#fab,#toast{bottom:24px}#toast{left:calc(50% + 48px)}}
 @media(min-width:720px){#app,#ioSheet,#syncSheet{align-items:center;padding:16px}.formPanel{border-radius:22px;border:1px solid var(--line)}}
 #chooser{padding:16px}#chooser>.card{max-height:92%;overflow-y:auto}.entryMore{margin-top:4px}
 .duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}.duo>*{min-width:0}#form .duo input{height:46px}#amount{font-size:20px;font-weight:700}
-#form[data-type=expense] .pri{background:#c8324c;border-color:#c8324c;color:#fff}#form[data-type=income] .pri{background:#0b7a52;border-color:#0b7a52;color:#fff}#form[data-type=save] .pri{background:#0d6fa8;border-color:#0d6fa8;color:#fff}#form[data-type=transfer] .pri{background:#5a54c9;border-color:#5a54c9;color:#fff}
+#form[data-type=expense] .pri{background:#c8324c;border-color:#c8324c;color:#fff}#form[data-type=income] .pri{background:#007a57;border-color:#007a57;color:#fff}#form[data-type=save] .pri{background:#0d6fa8;border-color:#0d6fa8;color:#fff}#form[data-type=transfer] .pri{background:#5a54c9;border-color:#5a54c9;color:#fff}
 .tile.brand{overflow:hidden;font-size:12px;font-weight:800;color:#fff;background:hsl(var(--h,160) 45% 36%)}.tile.brand img{width:100%;height:100%;object-fit:contain;background:#fff}
 .accHead{display:flex;align-items:center;gap:8px}.accHead .tile{width:28px;height:28px;border-radius:8px;font-size:11px}
 #fab.badge::after{content:"";position:absolute;top:4px;right:4px;width:12px;height:12px;border-radius:50%;background:#eda100}
@@ -134,7 +135,7 @@ body.modal{overflow:hidden}
 #types{gap:4px}#types button{min-width:0;padding-left:0;padding-right:0}@media(max-width:420px){#types button{font-size:12px}}
 #quickPay .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 2px}#quickPay button{padding:10px 4px}#quickPay b,#quickPay span{display:block}#quickPay span{font-size:12px}
 </style></head><body><main>
-<header><h1>Arivo</h1><div class="headBtns"><button type="button" id="privacy"></button><button type="button" id="theme"></button></div></header><div class="mute" id="mode"></div>
+<header><h1 class="brand"><svg viewBox="24 40 346 264" aria-hidden="true"><path d="M28 300 L150 92 Q178 44 224 44 Q257 44 278 78 L322 154 L267 185 L230 121 Q222 108 208 108 Q195 108 187 123 L85 300 Z" fill="#00A878"/> <path d="M238 119 L282 196 L336 300 L264 300 L218 218 L188 166 Z" class="navy"/> <path d="M28 300 Q92 223 158 195 Q219 169 294 135 L279 117 L365 87 L350 178 L333 158 Q250 211 180 238 Q111 264 85 300 Z" fill="#00A878"/> <rect x="150" y="260" width="24" height="40" rx="2" fill="#00A878"/> <rect x="185" y="240" width="24" height="60" rx="2" fill="#00A878"/> <rect x="220" y="216" width="24" height="84" rx="2" fill="#00A878"/></svg>ARIVO</h1><div class="headBtns"><button type="button" id="privacy"></button><button type="button" id="theme"></button></div></header><div class="mute" id="mode"></div>
 
 <form id="login" class="card hide">
 <label>Email<input id="email" type="email" autocomplete="username" required></label>

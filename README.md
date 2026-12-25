@@ -1,6 +1,6 @@
 # Arivo
 
-**Versi 1.0.0** · 26 Des 2026 · [Riwayat perubahan](CHANGELOG.md)
+**Versi 1.1.0** · 26 Des 2026 · [Riwayat perubahan](CHANGELOG.md)
 
 Aplikasi pencatatan keuangan pribadi: web statis (tanpa build), data di browser, sinkron opsional ke Google Sheets milik sendiri, dan draf otomatis dari email bank. Rincian API ada di [docs/API.md](docs/API.md).
 
