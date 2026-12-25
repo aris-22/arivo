@@ -1,5 +1,7 @@
 # Arivo
 
+**Versi 1.0.0** · 26 Des 2026 · [Riwayat perubahan](CHANGELOG.md)
+
 Aplikasi pencatatan keuangan pribadi: web statis (tanpa build), data di browser, sinkron opsional ke Google Sheets milik sendiri, dan draf otomatis dari email bank. Rincian API ada di [docs/API.md](docs/API.md).
 
 **Alamat aplikasi:** https://aris-22.github.io/arivo/
@@ -81,6 +83,9 @@ Pratinjau di claude.ai tidak bisa menyambung ke Google Sheets; sinkron hanya jal
 - Skrip hanya memproses email dari alamat bank yang terdaftar. Yang disimpan: tanggal, jam, nominal, nama lawan transaksi, keterangan, dan ID email. Isi email, nomor rekening, dan OTP tidak disimpan.
 - Alamat pengirim bisa dipalsukan, karena itu email hanya menjadi draf yang harus Anda setujui.
 
+- Semua halaman di `aris-22.github.io` berbagi penyimpanan browser yang sama. Situs Pages lain milik akun ini bisa membaca data dan kunci Arivo, jadi jangan pasang skrip pihak ketiga di situs tersebut.
+- Aktifkan 2FA GitHub: siapa pun yang bisa mengubah repo bisa mengubah aplikasi yang memegang kunci.
+
 ## Email bank
 | Email | Menjadi |
 |---|---|
@@ -106,6 +111,9 @@ Pratinjau di claude.ai tidak bisa menyambung ke Google Sheets; sinkron hanya jal
 
 ## Mencatat lewat asisten
 Skill Claude `arivo` mencatat transaksi sebagai draf di Google Sheet (bila sudah disimpan di akun Claude). Tidak memerlukan kunci API.
+
+## Versi dokumen
+Penomoran `MAJOR.MINOR.PATCH`: MAJOR bila format data atau API tidak kompatibel, MINOR untuk fitur baru, PATCH untuk perbaikan. Setiap perubahan dicatat di [CHANGELOG.md](CHANGELOG.md).
 
 ## Batasan
 - GoPay dan ShopeePay tidak mengirim email per transaksi: pakai screenshot atau catat manual.
