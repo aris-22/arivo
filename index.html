@@ -148,7 +148,7 @@ body.modal #toast,body:has(.sheet:not(.hide)) #toast{top:calc(8px + env(safe-are
 #nav.tabs.five{margin:0;gap:2px;padding:0}#nav button{border-radius:14px;padding:5px 2px}
 main{padding:10px 14px calc(var(--dock,124px) + 14px)}
 #toast{bottom:calc(var(--dock,124px) + 14px + env(safe-area-inset-bottom))}#toast.on{transform:translate(-50%,0)}
-header h1{margin:0;font-size:17px}header .brand svg{width:36px;height:34px;box-sizing:border-box;padding:4px;background:#fff;border-radius:10px}header .brand svg .navy{fill:#071d3b}
+header h1{margin:0;font-size:17px}header .brand svg{width:36px;height:34px;box-sizing:border-box;padding:4px;margin:-2px 0;background:#fff;border-radius:10px}header .brand svg .navy{fill:#071d3b}
 /* Beranda satu layar */
 #home:not(.hide){display:flex;flex-direction:column;gap:8px;margin-top:8px;height:calc(100vh - var(--dock,124px) - 62px - env(safe-area-inset-bottom));height:calc(100dvh - var(--dock,124px) - 62px - env(safe-area-inset-bottom));min-height:430px}
 #home>*{flex:none;margin:0}#home .card{margin:0}
@@ -192,6 +192,7 @@ button.pri{background:var(--acc);border-color:transparent}
 .check.hide{display:none}#detailMore{margin:8px 0 0}.sec{min-width:0}.month.hide,#cycle.hide{display:none}#assetPick button{text-align:left}
 @media(max-height:760px) and (orientation:portrait){#homeAssets{padding:8px 10px}#homeAssets .hero{font-size:24px}#homeAssets .stat>.mute:last-child{display:none}#homeHero{padding:6px 10px}#homeHero>:nth-child(3){display:none}#homeTabs button{padding:4px 0}#homeRange .spark{margin-top:2px}}
 #sliceBox .card{margin:8px 0}#sliceBox .row{padding:8px 0}
+.about summary{cursor:pointer;margin-top:10px;font-weight:600}.about h3{font-size:14px;margin:14px 0 4px}.about ul{margin:0;padding-left:18px;font-size:13px}.about li{margin:3px 0}
 </style></head><body><main>
 <header><h1 class="brand"><svg viewBox="24 40 346 264" aria-hidden="true"><path d="M28 300 L150 92 Q178 44 224 44 Q257 44 278 78 L322 154 L267 185 L230 121 Q222 108 208 108 Q195 108 187 123 L85 300 Z" fill="#00A878"/> <path d="M238 119 L282 196 L336 300 L264 300 L218 218 L188 166 Z" class="navy"/> <path d="M28 300 Q92 223 158 195 Q219 169 294 135 L279 117 L365 87 L350 178 L333 158 Q250 211 180 238 Q111 264 85 300 Z" fill="#00A878"/> <rect x="150" y="260" width="24" height="40" rx="2" fill="#00A878"/> <rect x="185" y="240" width="24" height="60" rx="2" fill="#00A878"/> <rect x="220" y="216" width="24" height="84" rx="2" fill="#00A878"/></svg>ARIVO</h1></header>
 
@@ -386,6 +387,8 @@ button.pri{background:var(--acc);border-color:transparent}
 <button type="button" id="testData" class="hide" style="margin-top:8px">🧪 Isi catatan demo dengan data Finku</button>
 
 <h2>Reminders</h2><a id="dailyCal" class="btn" target="_blank" rel="noopener">📅 Ingatkan catat tiap 21.45 (Google Calendar)</a>
+
+<h2>About</h2><div class="card about"><div class="headRow"><b>Arivo</b><span class="mute" id="appVersion">Versi 1.4.0</span></div><details id="changelog"><summary>Change Log ▾</summary><h3>Versi 1.4.0 <span class="mute">· 26 Des 2026</span></h3><ul><li>Nomor versi dan riwayat perubahan di Settings.</li><li>Beranda kembali pas satu layar tanpa gulir.</li></ul><h3>Versi 1.3.1 <span class="mute">· 26 Des 2026</span></h3><ul><li>Logo Arivo lebih jelas di latar gelap.</li></ul><h3>Versi 1.3.0 <span class="mute">· 26 Des 2026</span></h3><ul><li>Logo bank dan merchant ikut tersinkron ke semua perangkat.</li></ul><h3>Versi 1.2.0 <span class="mute">· 26 Des 2026</span></h3><ul><li>History dengan filter dan ekspor, akun diurutkan berdasarkan saldo.</li><li>Menu Assets dengan harga pasar otomatis, dan menu Settings.</li><li>Dashboard satu layar, latar aurora, menu bawah liquid glass.</li><li>Report: rentang waktu, rincian dari grafik, ekspor PDF.</li><li>Draf dari teks notifikasi lewat iPhone Shortcut.</li></ul><h3>Versi 1.1.0 <span class="mute">· 26 Des 2026</span></h3><ul><li>Logo, ikon, dan warna tema Arivo.</li></ul><h3>Versi 1.0.0 <span class="mute">· 26 Des 2026</span></h3><ul><li>Rilis pertama: sinkron Google Sheets dan draf dari email BTN dan BNI.</li></ul></details></div>
 </div></div>
 </main>
 <div id="dock"><div id="actions"><button type="button" id="privacy"></button><button type="button" id="fab" class="hide" aria-label="Catat transaksi">+ Catat Transaksi</button><button type="button" id="settingsBtn" aria-label="Pengaturan"></button></div>

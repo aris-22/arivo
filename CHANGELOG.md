@@ -1,5 +1,9 @@
 # Riwayat perubahan
 
+## 1.4.0 (26 Des 2026)
+- Nomor versi dan riwayat perubahan di Settings.
+- Beranda kembali pas satu layar (sebelumnya lebih tinggi 4px sejak 1.3.1).
+
 ## 1.3.1 (26 Des 2026)
 - Logo Arivo di bagian atas diberi alas putih agar jelas di latar gelap.
 
