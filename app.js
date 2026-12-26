@@ -773,7 +773,12 @@
     const card = () => db.accounts.find(a => Livin.isEmoney(a.name));
     const ensureCard = async () => { if (!card()) { await store.addAccount({ name: 'e-Money', opening: 0, sort: Math.max(0, ...db.accounts.map(a => a.sort || 0)) + 1 }); opt($('account'), db.accounts); opt($('to'), db.accounts); render(); } };
     const PAY = [['KRL', 'Public Transportation', 3000], ['LRT', 'Public Transportation', 0], ['Parkir Stasiun', 'Parking Fee', 10000]];
-    const lastPaid = name => (history().filter(t => t.type === 'expense' && (t.vendor || '').toLowerCase() === name.toLowerCase()).sort((a, b) => a.date.localeCompare(b.date)).pop() || {}).amount;
+    // Nominal yang paling sering dari 10 pemakaian terakhir; satu nominal yang tidak biasa tidak ikut terpakai
+    const usualPaid = name => {
+      const last = history().filter(t => t.type === 'expense' && (t.vendor || '').toLowerCase() === name.toLowerCase()).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10).map(t => t.amount);
+      const times = v => last.filter(x => x === v).length;
+      return last.reduce((best, v) => times(v) > times(best) ? v : best, last[0]);
+    };
     const pay = async (name, group, amount) => {
       $('chooser').classList.add('hide');
       await ensureCard();
@@ -787,7 +792,7 @@
     const quickPay = () => {
       const row = el('div', 'row3');
       PAY.forEach(([name, group, usual]) => {
-        const amount = lastPaid(name) || usual, b = el('button'); b.type = 'button';
+        const amount = usualPaid(name) || usual, b = el('button'); b.type = 'button';
         b.append(el('b', '', name), el('span', 'mute', amount ? rp(amount) : 'isi nominal'));
         b.onclick = () => pay(name, group, amount); row.append(b);
       });

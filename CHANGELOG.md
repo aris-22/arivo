@@ -1,9 +1,10 @@
 # Riwayat perubahan
 
-## Apps Script (26 Des 2026)
-- Transfer GoPay ke rekening sendiri tidak lagi terbaca sebagai pengeluaran dari bank tujuan.
-- Kiriman Shortcut tetap diterima bila kunci menempel dengan teksnya.
-- Batang grafik di PDF laporan bulanan tampil.
+## 1.5.1 (26 Des 2026)
+- Tombol cepat KRL, LRT, dan parkir memakai nominal yang paling sering, bukan yang terakhir.
+- Apps Script: transfer GoPay ke rekening sendiri tidak lagi terbaca sebagai pengeluaran dari bank tujuan.
+- Apps Script: kiriman Shortcut tetap diterima bila kunci menempel dengan teksnya.
+- Apps Script: batang grafik di PDF laporan bulanan tampil.
 
 ## 1.5.0 (26 Des 2026)
 - Aplikasi bisa dibuka dan mencatat tanpa internet, lalu terkirim saat online.

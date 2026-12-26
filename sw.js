@@ -1,6 +1,6 @@
 // Menyimpan aplikasi di perangkat supaya bisa dibuka tanpa internet.
 // Satu versi disimpan utuh, jadi file lama dan baru tidak pernah tercampur. Naikkan VERSI di setiap rilis.
-const VERSI = '1.5.0', NAMA = 'arivo-' + VERSI;
+const VERSI = '1.5.1', NAMA = 'arivo-' + VERSI;
 const FILES = ['index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'config.js', 'ledger.js', 'charts.js', 'parse.js', 'plan.js', 'gopay.js', 'import.js', 'manage.js', 'ux.js',
   'home.js', 'history.js', 'prices.js', 'assets.js', 'report.js', 'insights.js', 'shell.js', 'brand.js', 'io.js', 'livin.js', 'sync.js', 'phone.js', 'check.js', 'app.js', 'vendor/jspdf.umd.min.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(NAMA).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
