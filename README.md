@@ -1,8 +1,8 @@
 # Arivo
 
-**Versi 1.5.0** · 26 Des 2026 · [Riwayat perubahan](CHANGELOG.md)
+**Versi 1.5.1** · 26 Des 2026 · [Riwayat perubahan](CHANGELOG.md)
 
-Aplikasi pencatatan keuangan pribadi: web statis (tanpa build), data di browser, sinkron opsional ke Google Sheets milik sendiri, dan draf otomatis dari email bank. Rincian API ada di [docs/API.md](docs/API.md).
+Aplikasi pencatatan keuangan pribadi: web statis (tanpa build), data di browser, sinkron opsional ke Google Sheets milik sendiri, dan draf otomatis dari email bank. Dokumen: [Panduan pengguna](docs/PANDUAN.md) · [Operasional](docs/OPERASIONAL.md) · [API](docs/API.md) · [Notifikasi iPhone](docs/notifikasi.md).
 
 **Alamat aplikasi:** https://aris-22.github.io/arivo/
 
@@ -15,9 +15,8 @@ Aplikasi pencatatan keuangan pribadi: web statis (tanpa build), data di browser,
 ## Status pemasangan (26 Des 2026)
 - Kode: repo `aris-22/arivo`, terbit lewat GitHub Pages dari branch `main`.
 - Data: Google Sheet **Arivo** di folder Drive **Arivo**, dengan proyek Apps Script menempel pada sheet itu.
-- Web app sudah di-deploy (versi 1); `scanEmail` berjalan tiap jam. Email sebelum tanggal pemasangan diabaikan.
-- Sinkron dari aplikasi sudah berhasil. Draf dari email bank belum diuji dengan email baru.
-- Aturan kategori pribadi ditambahkan di tab `aturan`, bukan di kode.
+- Web app di-deploy versi 5; pemicu `scanEmail` (tiap jam) dan `laporanBulanan` (tanggal 1) aktif.
+- Sinkron, Shortcut iPhone, dan mode offline sudah berjalan di iPhone.
 
 ## Fitur
 | Bagian | Isi |
@@ -32,6 +31,12 @@ Aplikasi pencatatan keuangan pribadi: web statis (tanpa build), data di browser,
 | Budget | Total, per kelompok, per kategori, target tabungan |
 | Reports | Per periode gajian (default tanggal 30) atau bulan kalender |
 | Impor dan ekspor | CSV, Excel, cadangan JSON |
+| History | Filter lengkap dan ekspor |
+| Assets | Kekayaan bersih, harga pasar otomatis |
+| Cek saldo | Saldo sebenarnya per akun, selisih menjadi penyesuaian |
+| Shortcut iPhone | Notifikasi GoPay menjadi draf |
+| Laporan bulanan | PDF ke email dan Google Drive |
+| Offline | Bisa mencatat tanpa internet |
 | Tampilan | Tema gelap dan terang, sembunyikan nominal, logo bank/merchant sendiri |
 
 Menu dan judul halaman memakai bahasa Inggris; tombol, isian, dan penjelasan berbahasa Indonesia.
@@ -46,7 +51,12 @@ Menu dan judul halaman memakai bahasa Inggris; tombol, isian, dan penjelasan ber
 | parse.js, import.js, gopay.js, livin.js | Teks dan screenshot menjadi draf |
 | io.js | Impor dan ekspor |
 | sync.js | Sinkron dengan Google Sheets |
+| sw.js, manifest.webmanifest | Offline dan pembaruan versi |
+| assets.js, prices.js | Menu Assets dan harga pasar |
+| report.js | Laporan PDF dari menu Reports |
+| check.js, phone.js | Cek saldo mingguan, panduan Shortcut |
 | apps-script/Code.gs | API dan pembaca email (dipasang di Google, bukan di web) |
+| apps-script/Laporan.gs | Laporan bulanan (dipasang di Google) |
 | vendor/ | Pembaca teks Tesseract |
 
 ## Data di perangkat

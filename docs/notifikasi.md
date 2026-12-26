@@ -1,5 +1,7 @@
 # Notifikasi jadi draf (iPhone XR, iOS 18)
 
+**Versi 1.5.1** · 26 Des 2026
+
 iOS 18 tidak mengizinkan aplikasi membaca notifikasi app lain. Jalurnya: screenshot, dibaca teksnya di iPhone, lalu teksnya dikirim ke web app Arivo.
 
 **Syarat:** Apps Script dari versi 1.5.0 atau lebih baru.
