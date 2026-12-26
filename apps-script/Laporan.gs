@@ -100,7 +100,7 @@ function htmlLaporan_(r) {
   // cols: [judul, nilai(baris), rataKanan]
   const table = (rows, cols) => !rows.length ? '<p class="m">Tidak ada data.</p>' : '<table class="t" width="100%" cellspacing="0"><tr>' + cols.map(c => '<th align="' + (c[2] ? 'right' : 'left') + '">' + c[0] + '</th>').join('') + '</tr>' +
     rows.map(x => '<tr' + (x.tebal ? ' class="b"' : '') + '>' + cols.map(c => '<td align="' + (c[2] ? 'right' : 'left') + '">' + esc_(c[1](x)) + '</td>').join('') + '</tr>').join('') + '</table>';
-  const batang = (v, max) => '<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="' + Math.max(1, Math.round(v / max * 100)) + '%" style="background:#0f8a63;height:8px;font-size:1px">&nbsp;</td><td style="font-size:1px">&nbsp;</td></tr></table>';
+  const batang = (v, max) => '<div style="width:' + Math.max(1, Math.round(v / max * 100)) + '%;border-top:8px solid #0f8a63;font-size:1px;line-height:1px">&nbsp;</div>'; // garis, karena Google membuang warna latar di PDF
   const top = Math.max(1, ...r.groups.map(g => g.v)), detail = [];
   r.groups.forEach(g => { detail.push({ tebal: 1, nama: g.nama, n: g.n, v: g.v, lalu: g.lalu }); g.isi.forEach(c => detail.push({ nama: '\u00a0\u00a0\u00a0' + c.nama, n: c.n, v: c.v })); });
   const cash = r.saldo.reduce((a, x) => a + x.v, 0), inv = r.assets.reduce((a, x) => a + x.v, 0), JENIS = { expense: 'Keluar', income: 'Masuk', transfer: 'Transfer', adjust: 'Sesuaikan', save: 'Tabungan' };
