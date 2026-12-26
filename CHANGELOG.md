@@ -2,6 +2,7 @@
 
 ## 1.5.1 (26 Des 2026)
 - Tombol cepat KRL, LRT, dan parkir memakai nominal yang paling sering, bukan yang terakhir.
+- Layar iPhone tidak lagi membesar sendiri saat mengetuk kolom isian.
 - Apps Script: transfer GoPay ke rekening sendiri tidak lagi terbaca sebagai pengeluaran dari bank tujuan.
 - Apps Script: kiriman Shortcut tetap diterima bila kunci menempel dengan teksnya.
 - Apps Script: batang grafik di PDF laporan bulanan tampil.
