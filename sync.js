@@ -44,40 +44,119 @@
     });
     return out;
   }
-  const canon = row => hash(COLS.map(c => String(row[c] === undefined || row[c] === null ? '' : row[c])));
+  const canon = row => digest(hash(COLS.map(c => String(row[c] === undefined || row[c] === null ? '' : row[c]))));
+  // Sidik pendek (53 bit) supaya catatan sinkron tidak memenuhi penyimpanan HP
+  function digest(text) {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  }
+
+  // ---------- pengaturan (akun, kategori, tagihan, dst.) digabung per butir
+  const LISTS = ['accounts', 'categories', 'bills', 'budgets', 'goals', 'assets'];
+  const baseOf = db => {
+    const out = { logos: digest(hash(mergeLogos(db.logos))), removed: digest(hash((db.removed || []).slice().sort())) };
+    LISTS.forEach(k => { out[k] = {}; (db[k] || []).forEach(x => out[k][x.id] = digest(hash(x))); });
+    out.names = {}; (db.accounts || []).concat(db.categories || []).forEach(x => out.names[x.id] = x.name);
+    return out;
+  };
+  const same = (a, b) => a.logos === b.logos && a.removed === b.removed && LISTS.every(k => {
+    const x = a[k] || {}, y = b[k] || {}, ids = Object.keys(x);
+    return ids.length === Object.keys(y).length && ids.every(id => x[id] === y[id]);
+  });
+  // Snapshot versi lama menyimpan teks lengkap; ubah ke sidik pendek
+  function upgrade(snap) {
+    if (!snap) return null;
+    const tx = {};
+    Object.keys(snap.tx || {}).forEach(id => { const v = snap.tx[id]; tx[id] = v[0] === '[' ? digest(v) : v; });
+    return { tx, base: snap.base || baseOf(JSON.parse(snap.state || '{}')) };
+  }
+  // Nama yang sama dibuat di dua perangkat dianggap satu
+  const nameKey = { accounts: x => x.name.toLowerCase(), categories: x => x.kind + ':' + x.name.toLowerCase(), budgets: x => x.scope + ':' + x.name };
+  // Tiga arah: yang diubah di perangkat ini menang, selebihnya ikut isi sheet
+  function mergeState(base, mine, theirs, needed) {
+    const out = {}, moved = {};
+    LISTS.forEach(k => {
+      const b = base[k] || {}, l = mine[k] || [], r = theirs[k] || [], local = new Map(l.map(x => [x.id, x])), remote = new Set(r.map(x => x.id));
+      const edited = x => b[x.id] !== digest(hash(x));
+      const list = r.filter(x => local.has(x.id) || !b[x.id]).map(x => local.has(x.id) && edited(local.get(x.id)) ? local.get(x.id) : x);
+      // Akun yang dihapus di perangkat lain tetap ada bila catatan baru di sini memakainya; saldo awalnya sudah dipindah
+      l.filter(x => !remote.has(x.id) && (edited(x) || needed.has(x.id))).forEach(x => {
+        if (k === 'accounts' && b[x.id]) x = Object.assign({}, x, { opening: 0 });
+        const twin = nameKey[k] && list.findIndex(y => nameKey[k](y) === nameKey[k](x));
+        if (twin === undefined || twin < 0) return void list.push(x);
+        moved[x.id] = list[twin].id;
+        if (k === 'budgets') list[twin] = Object.assign({}, x, { id: list[twin].id });
+      });
+      if (list.length || k !== 'assets' || mine.assets || theirs.assets) out[k] = list;
+    });
+    out.bills = out.bills.map(x => moved[x.account_id] || moved[x.category_id] ? Object.assign({}, x, { account_id: moved[x.account_id] || x.account_id, category_id: moved[x.category_id] || x.category_id }) : x);
+    out.removed = [...new Set((theirs.removed || []).concat(mine.removed || []))];
+    out.logos = mergeLogos(theirs.logos, mine.logos);
+    return { state: out, moved };
+  }
+
+  const TYPES = ['expense', 'income', 'transfer', 'adjust', 'save'];
+  // Baris yang diketik langsung di sheet: tanggal 26/12/2026 diterima
+  const isoDate = v => { const m = String(v).trim().match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : String(v).trim(); };
+  const usable = r => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(r.tanggal) && TYPES.includes(r.jenis) && !!r.akun && (r.jenis !== 'transfer' || !!r.ke_akun) && Number.isInteger(Number(r.nominal)) && Number(r.nominal) !== 0;
 
   // db: data aplikasi, snap: keadaan saat sinkron terakhir, call(action, body) -> Promise
   async function run(db, snap, call) {
+    snap = upgrade(snap);
+    const ask = async (action, body) => { const r = await call(action, body); if (!r.ok) throw new Error(r.error); return r; };
     const real = db.transactions.filter(t => !t.demo), demo = db.transactions.filter(t => t.demo);
-    const rows = real.map(t => toRow(t, db));
-    const before = (snap && snap.tx) || {}, here = new Set(rows.map(r => r.id));
-    const upsert = rows.filter(r => before[r.id] !== canon(r));
+    const before = (snap && snap.tx) || {}, here = new Set(real.map(t => t.id));
+    // Ganti nama akun bukan perubahan transaksi, jadi bandingkan memakai nama saat sinkron terakhir
+    const past = snap ? snap.base.names : {}, asWas = list => list.map(x => past[x.id] ? Object.assign({}, x, { name: past[x.id] }) : x);
+    const then = { accounts: asWas(db.accounts), categories: asWas(db.categories) };
+    const changed = real.filter(t => before[t.id] !== canon(toRow(t, then)));
     const remove = Object.keys(before).filter(id => !here.has(id));
     // Pengaman: data lokal yang hilang tidak boleh menghapus isi sheet
     if (remove.length > 20 && remove.length > Object.keys(before).length / 2) throw new Error(`${remove.length} transaksi hilang di perangkat ini. Sinkron dihentikan; pakai "Ambil ulang dari Sheets".`);
-    const stateChanged = !!snap && snap.state !== hash(stateOf(db));
-    if (upsert.length || remove.length || stateChanged) {
-      if (stateChanged) {
-        const now = await call('pull', {});
-        if (!now.ok) throw new Error(now.error);
-        db = Object.assign({}, db, { logos: mergeLogos(now.state && now.state.logos, db.logos) });
+
+    // Ambil isi sheet dulu, gabungkan, baru kirim. Perubahan perangkat lain tidak tertimpa.
+    const got = await ask('pull', {}), theirs = got.state ? JSON.parse(hash(got.state)) : null;
+    let state, moved = {};
+    if (snap && theirs) ({ state, moved } = mergeState(snap.base, db, theirs, new Set(changed.flatMap(t => [t.account_id, t.to_account_id, t.category_id]))));
+    else state = Object.assign({}, theirs || stateOf(db), { logos: mergeLogos(theirs && theirs.logos, db.logos) });
+    const next = Object.assign({}, db, state);
+    LISTS.forEach(k => { if (next[k]) next[k] = next[k].slice(); });
+    // Tanpa snapshot, akun dan kategori dicocokkan lewat nama karena id tiap perangkat berbeda
+    const names = snap && theirs ? next : db;
+    const point = t => moved[t.account_id] || moved[t.to_account_id] || moved[t.category_id] ? Object.assign({}, t, { account_id: moved[t.account_id] || t.account_id, to_account_id: moved[t.to_account_id] || t.to_account_id, category_id: moved[t.category_id] || t.category_id }) : t;
+    const send = changed.map(t => toRow(point(t), names));
+    const upsert = send.filter(usable), stuck = send.filter(r => !usable(r)); // satu catatan rusak tidak menghentikan sinkron
+
+    const rows = new Map(got.transaksi.map(r => [r.id, r]));
+    remove.forEach(id => rows.delete(id));
+    upsert.concat(stuck).forEach(r => rows.set(r.id, r));
+    // Baris lama masih memakai nama sebelum diganti: ikuti nama barunya, jangan membuat akun baru
+    const latest = (list, name, kind) => {
+      const x = snap && theirs && name && (theirs[list] || []).find(y => y.name.toLowerCase() === name.toLowerCase() && (!kind || y.kind === kind));
+      return ((x && next[list].find(y => y.id === x.id)) || { name }).name;
+    };
+    const bad = new Set(stuck.map(r => r.id)), mine = new Set(upsert.map(r => r.id)), tx = []; let skipped = 0;
+    rows.forEach(r => {
+      if (bad.has(r.id)) return;
+      r = Object.assign({}, r, { tanggal: isoDate(r.tanggal) });
+      if (!usable(r)) return void skipped++;
+      if (!mine.has(r.id)) {
+        const now = { akun: latest('accounts', r.akun), ke_akun: latest('accounts', r.ke_akun), kategori: latest('categories', r.kategori, r.jenis) };
+        if (Object.keys(now).some(k => String(now[k] || '').toLowerCase() !== String(r[k] || '').toLowerCase())) { Object.assign(r, now); upsert.push(r); }
       }
-      const res = await call('push', { upsert, remove, state: stateChanged ? stateOf(db) : undefined });
-      if (!res.ok) throw new Error(res.error);
-    }
-    const got = await call('pull', {});
-    if (!got.ok) throw new Error(got.error);
-    const demoRows = demo.map(t => toRow(t, db));
-    const next = Object.assign({}, db, got.state ? JSON.parse(hash(got.state)) : stateOf(db));
-    next.logos = mergeLogos(db.logos, got.state && got.state.logos);
-    next.accounts = next.accounts.slice(); next.categories = next.categories.slice();
-    const tx = got.transaksi.map(r => fromRow(r, next));
-    next.transactions = tx.concat(demoRows.map(r => Object.assign(fromRow(r, next), { demo: true })));
-    // Sheet belum punya pengaturan, atau belum punya logo perangkat ini: kirim
-    if (!got.state || hash(mergeLogos(got.state.logos)) !== hash(next.logos)) { const res = await call('push', { state: stateOf(next) }); if (!res.ok) throw new Error(res.error); }
-    const done = {};
+      tx.push(fromRow(r, next));
+    });
+    const kept = real.filter(t => bad.has(t.id)).map(point);
+    next.transactions = tx.concat(kept, demo.map(t => Object.assign(fromRow(toRow(t, names), next), { demo: true })));
+
+    const base = baseOf(next), stateNew = !theirs || !same(base, baseOf(theirs));
+    if (upsert.length || remove.length || stateNew) await ask('push', { upsert, remove, state: stateNew ? stateOf(next) : undefined });
+    const done = {}, used = new Set(upsert.flatMap(r => String(r.sumber || '').split(' ')).filter(Boolean));
     tx.forEach(t => done[t.id] = canon(toRow(t, next)));
-    return { db: next, snap: { tx: done, state: hash(stateOf(next)) }, drafts: got.draf, sent: upsert.length, removed: remove.length };
+    return { db: next, snap: { tx: done, base }, drafts: got.draf.filter(d => !String(d.sumber).split(' ').some(x => used.has(x))), sent: mine.size, removed: remove.length, skipped: skipped + stuck.length };
   }
   // Draf server menjadi draf layar yang sama dengan hasil screenshot
   function toDraft(r, db) {
@@ -88,7 +167,7 @@
   const snapshotOf = db => {
     const tx = {};
     db.transactions.filter(t => !t.demo).forEach(t => tx[t.id] = canon(toRow(t, db)));
-    return { tx, state: hash(stateOf(db)) };
+    return { tx, base: baseOf(db) };
   };
   const api = { run, mergeLogos, toRow, fromRow, toDraft, snapshotOf };
   if (typeof module !== 'undefined') module.exports = api; else root.Sync = api;

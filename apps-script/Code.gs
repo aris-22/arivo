@@ -68,17 +68,18 @@ const ACTIONS = {
   push: b => {
     const rows = read_('transaksi'), byId = {};
     rows.forEach(r => byId[r.id] = r);
-    const now = new Date().toISOString(), add = [];
+    const now = new Date().toISOString(), add = [], edited = {};
     (b.upsert || []).forEach(r => {
       const clean = validate_(r), old = byId[clean.id];
       Object.assign(clean, { diubah: now, dihapus: '' });
-      if (old) write_('transaksi', old._row, clean); else { add.push(clean); byId[clean.id] = clean; }
+      if (old) { Object.assign(old, clean); if (old._row) edited[old._row] = old; } else { add.push(clean); byId[clean.id] = clean; }
     });
-    append_('transaksi', add);
     (b.remove || []).forEach(id => {
       const old = byId[id];
-      if (old && old._row) write_('transaksi', old._row, Object.assign({}, old, { dihapus: now }));
+      if (old && old._row) edited[old._row] = Object.assign(old, { dihapus: now });
     });
+    writeMany_('transaksi', rows, edited);
+    append_('transaksi', add);
     close_((b.upsert || []).map(r => r.sumber).filter(Boolean), 'dicatat');
     if (b.state) saveState_(b.state);
     return { saved: (b.upsert || []).length, removed: (b.remove || []).length };
@@ -130,15 +131,26 @@ function read_(name) {
     head.forEach((h, j) => {
       let x = v[j];
       if (x instanceof Date) x = ymd_(x);
-      o[h] = h === 'nominal' ? Number(x) || 0 : String(x === null || x === undefined ? '' : x);
+      o[h] = h === 'nominal' ? amount_(x) : String(x === null || x === undefined ? '' : x);
     });
     return o;
   });
+}
+// Nominal yang diketik di sheet: 25000, 25.000, atau Rp 25.000
+function amount_(x) {
+  const s = String(x === null || x === undefined ? '' : x).replace(/^\s*(-?)\s*(rp|idr)\.?\s*/i, '$1').trim();
+  return Number(/^-?\d{1,3}([.,]\d{3})+$/.test(s) ? s.replace(/[.,]/g, '') : s) || 0;
 }
 // Teks dari email tidak boleh dibaca Sheets sebagai rumus
 function safe_(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; }
 function values_(name, o) { return SHEETS[name].map(h => safe_(o[h] === undefined || o[h] === null ? '' : o[h])); }
 function write_(name, row, o) { sheet_(name).getRange(row, 1, 1, SHEETS[name].length).setValues([values_(name, o)]); }
+// Banyak baris (mis. ganti nama akun) ditulis sekali jalan supaya tidak kena batas waktu
+function writeMany_(name, rows, edited) {
+  const list = Object.keys(edited);
+  if (list.length <= 15) return list.forEach(n => write_(name, Number(n), edited[n]));
+  sheet_(name).getRange(2, 1, rows.length, SHEETS[name].length).setValues(rows.map(r => values_(name, edited[r._row] || r)));
+}
 function append_(name, list) {
   if (!list.length) return;
   const sh = sheet_(name), start = sh.getLastRow() + 1, width = SHEETS[name].length;

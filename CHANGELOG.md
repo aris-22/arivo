@@ -1,5 +1,13 @@
 # Riwayat perubahan
 
+## 1.4.1 (26 Des 2026)
+- Perubahan dari dua perangkat digabung, tidak saling menimpa.
+- Penyimpanan HP penuh tidak lagi berisiko menghapus data di Sheets, dan ada peringatannya.
+- Pilihan akun di form tidak berubah saat sinkron selesai.
+- Transaksi dari email tetap ingat merchant aslinya setelah diubah.
+- Baris Sheet yang belum lengkap dilewati, saldo tetap benar.
+- Apps Script: ganti nama akun ditulis sekali jalan; nominal "25.000" yang diketik di Sheet terbaca benar. Perlu deploy versi baru.
+
 ## 1.4.0 (26 Des 2026)
 - Nomor versi dan riwayat perubahan di Settings.
 - Beranda kembali pas satu layar (sebelumnya lebih tinggi 4px sejak 1.3.1).

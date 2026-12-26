@@ -44,6 +44,7 @@
   const loadJson = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
   const keepJson = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch (e) {} };
   const loadSync = () => loadJson('bukukas-sync');
+  const FULL = 'Penyimpanan perangkat penuh, perubahan belum tersimpan di sini.';
   let changed = null;
   let plan = null, ux = null, home = null, extra = null, txPage = null, assets = null, io = null, back = 'home';
   let db = { accounts: [], categories: [], transactions: [], bills: [], budgets: [], goals: [] }, type = 'expense', editing = null, store;
@@ -73,7 +74,7 @@
       const s = seedRows(), withId = r => ({ ...r, id: crypto.randomUUID() });
       return { accounts: s.accounts.map(withId), categories: s.categories.map(withId), transactions: [], bills: [], budgets: [], goals: [] };
     },
-    persist() { try { localStorage.setItem('bukukas', JSON.stringify(db)); } catch (e) {} if (changed) changed(); },
+    persist() { try { localStorage.setItem('bukukas', JSON.stringify(db)); } catch (e) { setTimeout(() => ux && ux.toast(FULL), 50); } if (changed) changed(); },
     async save(t) {
       if (!t.id) t.id = crypto.randomUUID();
       db.transactions = db.transactions.filter(x => x.id !== t.id).concat(t); this.persist();
@@ -128,7 +129,11 @@
     }
   };
 
-  const opt = (sel, rows) => sel.replaceChildren(...rows.map(r => new Option(r.name, r.id)));
+  const opt = (sel, rows) => { // pilihan yang sedang aktif dipertahankan
+    const id = sel.value, name = sel.selectedOptions[0] && sel.selectedOptions[0].text;
+    sel.replaceChildren(...rows.map(r => new Option(r.name, r.id)));
+    const keep = rows.find(r => r.id === id) || rows.find(r => r.name === name); if (keep) sel.value = keep.id;
+  };
   const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls || ''; e.textContent = text || ''; return e; };
 
   function fillCategories(kind) {
@@ -792,7 +797,7 @@
     let added = true; try { added = !!localStorage.getItem('bukukas-emoney'); } catch (e) {}
     if (!added) ensureCard().then(() => localStorage.setItem('bukukas-emoney', '1')).catch(e => console.error(e));
     // ---- Sinkron Google Sheets ----
-    let busy = false, timer = null, importer = null;
+    let busy = false, again = false, timer = null, importer = null;
     const note = text => { $('syncMsg').textContent = text; };
     const call = async (action, body) => {
       const cfg = loadSync();
@@ -802,8 +807,18 @@
       return res.json();
     };
     const redraw = () => { opt($('account'), db.accounts); opt($('to'), db.accounts); plan.fillScopes(); plan.renderGoals(); render(); };
+    // Data dan snapshot harus berpasangan. Snapshot lebih baru dari data akan dibaca sebagai "dihapus di sini".
+    const keepBoth = snap => {
+      const data = JSON.stringify(db), old = localStorage.getItem('bukukas-snapshot');
+      const put = () => { localStorage.setItem('bukukas', data); keepJson('bukukas-snapshot', snap); return true; };
+      try { return put(); } catch (e) {}
+      try { localStorage.removeItem('bukukas-snapshot'); return put(); } catch (e) {}
+      try { if (old) localStorage.setItem('bukukas-snapshot', old); } catch (e) {}
+      return false;
+    };
     const syncNow = async () => {
-      if (!loadSync() || busy) return;
+      if (!loadSync()) return;
+      if (busy) return void (again = true);
       busy = true; clearTimeout(timer); note('Menyinkronkan…');
       try {
         const before = JSON.stringify(db), res = await Sync.run({ ...JSON.parse(before), logos: Brand.all() }, loadJson('bukukas-snapshot'), call);
@@ -812,13 +827,13 @@
         }
         try { Brand.use(res.db.logos); } catch (e) { note('Penyimpanan penuh, sebagian logo tidak tersimpan.'); }
         delete res.db.logos; // logo disimpan sendiri oleh Brand
-        db = res.db; keepJson('bukukas-snapshot', res.snap);
-        try { localStorage.setItem('bukukas', JSON.stringify(db)); } catch (e) {}
+        db = res.db;
+        const saved = keepBoth(res.snap);
         redraw();
         importer.add(res.drafts.map(r => Sync.toDraft(r, db)));
-        note(`Tersinkron ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Kirim ${res.sent}, hapus ${res.removed}, ${res.drafts.length} draf menunggu.`);
+        note((saved ? '' : 'Penyimpanan perangkat penuh, data terbaru hanya ada di Sheets. ') + `Tersinkron ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Kirim ${res.sent}, hapus ${res.removed}, ${res.drafts.length} draf menunggu.${res.skipped ? ` ${res.skipped} baris di Sheet dilewati karena tanggal, akun, atau nominalnya belum benar.` : ''}`);
       } catch (e) { note('Gagal sinkron: ' + e.message); }
-      finally { busy = false; }
+      finally { busy = false; if (again) { again = false; changed(); } }
     };
     changed = () => { if (!loadSync()) return; clearTimeout(timer); timer = setTimeout(syncNow, 3000); };
     const openSync = on => {
@@ -878,6 +893,7 @@
     ev.preventDefault(); $('msg').textContent = '';
     const raw = $('amount').value.trim(), neg = type === 'adjust' && raw.startsWith('-');
     let amount = Ledger.parseAmount(neg ? raw.slice(1) : raw);
+    if (editing && type === 'adjust' && amount === 0) return void ($('msg').textContent = 'Selisih tidak boleh 0. Ketuk Hapus kalau penyesuaian ini tidak diperlukan.');
     if (amount === null || (type !== 'adjust' && amount === 0)) return void ($('msg').textContent = 'Nominal tidak valid. Contoh: 25000 atau 25.000');
     if (neg) amount = -amount;
     const account_id = $('account').value, to = type === 'transfer' ? $('to').value : null;
@@ -896,7 +912,7 @@
     const t = { date: $('date').value, type, account_id, to_account_id: to, amount,
       category_id: cat ? $('category').value : null, vendor: cat ? $('vendor').value.trim() : '', note: $('note').value.trim(), tags: tagList($('tags').value) };
     if (type === 'save') Object.assign(t, { goal_id: $('goal').value });
-    if (editing) Object.assign(t, { id: editing.id, bill_id: editing.bill_id || null, bill_month: editing.bill_month || null });
+    if (editing) Object.assign(t, { id: editing.id, bill_id: editing.bill_id || null, bill_month: editing.bill_month || null, ...Object.fromEntries(['source', 'merchant', 'demo'].filter(k => editing[k]).map(k => [k, editing[k]])) });
     const newName = $('newCat').value.trim(), isNew = cat && $('category').value === 'new';
     if (isNew && !newName) return void ($('msg').textContent = 'Isi nama kategori baru.');
     const btn = ev.submitter; btn.disabled = true;
