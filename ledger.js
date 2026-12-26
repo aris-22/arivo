@@ -67,6 +67,37 @@
     if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(clean)) return null;
     return Number(clean.replace(/\./g, ''));
   }
+  // Terkumpul untuk sebuah target: saldo akun yang diikuti, atau saldo awal ditambah setorannya
+  const goalSaved = (g, accounts, txs) => g.account_id && accounts.some(a => a.id === g.account_id)
+    ? balances(accounts, txs)[g.account_id]
+    : g.opening + txs.filter(t => t.type === 'save' && t.goal_id === g.id).reduce((x, t) => x + t.amount, 0);
+  // Untuk ringkasan (bukan saldo): transfer ke akun target (+) atau keluar darinya (-) dibaca sebagai tabungan, bukan pemasukan/pengeluaran.
+  // Talangan kantor memakai kolom tag (ikut tersinkron): 'talangan' pada biaya, 'cair' atau 'cair:<id pemasukan>' bila sudah diganti,
+  // 'ganti' pada pemasukan penggantinya. Keduanya bukan pengeluaran/pemasukan.
+  const hasTag = (t, x) => (t.tags || []).includes(x);
+  const isClaim = t => (t.type === 'expense' && hasTag(t, 'talangan')) || (t.type === 'income' && hasTag(t, 'ganti'));
+  function pendingClaims(txs) {
+    const ids = new Set(txs.map(t => t.id));
+    return txs.filter(t => t.type === 'expense' && hasTag(t, 'talangan') && !(t.tags || []).some(x => x === 'cair' || (x.startsWith('cair:') && ids.has(x.slice(5)))));
+  }
+  function summaryTxs(db) {
+    const goals = db.goals || [], linked = new Set(goals.map(g => g.account_id).filter(Boolean));
+    const save = (t, amount) => ({ ...t, type: 'save', amount });
+    return db.transactions.map(t => {
+      if (isClaim(t)) return { ...t, type: 'claim' };
+      if (t.type === 'transfer') { const d = (linked.has(t.to_account_id) ? 1 : 0) - (linked.has(t.account_id) ? 1 : 0); return d ? save(t, d * t.amount) : t; }
+      return t;
+    });
+  }
+  // Titik ribuan saat mengetik. Teks yang berisi huruf atau koma dibiarkan apa adanya.
+  function groupTyping(value, caret) {
+    if (!/^-?[\d.]*$/.test(value)) return null;
+    const sign = value[0] === '-' ? '-' : '', digits = value.replace(/\D/g, '');
+    const text = sign + digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    let left = value.slice(0, caret).replace(/\D/g, '').length, pos = sign.length;
+    while (left && pos < text.length) if (text[pos++] !== '.') left--;
+    return { text, pos };
+  }
   // 50/30/20: Keinginan dan Tabungan didaftar, sisanya Kebutuhan
   const WANT_GROUPS = ['Shopping', 'Entertainment', 'Travel', 'Other Services'];
   const WANT_NAMES = ['Jajan', 'Coffee Shop', 'Restaurant', 'Fast Food', 'Food delivery', 'Alcoholic Beverages', 'Bakery & Cake Shop'];
@@ -103,6 +134,8 @@
     return found.sort((a, b) => b.amount - a.amount).slice(0, 5);
   }
 
-  const api = { bucketOf, recurring, balances, monthSummary, breakdown, shiftMonth, change, parseAmount, periodOf, periodRange, billDues, daysBetween, addDays };
+  // Akun yang dipakai target Dana Darurat (null bila belum ditautkan)
+  function fundAccountId(goals) { const g = (goals || []).find(x => /dana darurat/i.test(String(x.name))); return g && g.account_id || null; }
+  const api = { fundAccountId, summaryTxs, isClaim, pendingClaims, bucketOf, recurring, balances, monthSummary, breakdown, shiftMonth, change, parseAmount, groupTyping, goalSaved, periodOf, periodRange, billDues, daysBetween, addDays };
   if (typeof module !== 'undefined') module.exports = api; else root.Ledger = api;
 })(this);

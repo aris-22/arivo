@@ -53,7 +53,7 @@ window.Home = function (ctx) {
   function render() {
     const db = ctx.db(), now = ctx.today(), m = Ledger.periodOf(now, ctx.cut()), { start, end } = Ledger.periodRange(m, ctx.cut());
     const cat = id => db.categories.find(c => c.id === id) || {};
-    const txs = db.transactions.map(t => ({ ...t, period: Ledger.periodOf(t.date, ctx.cut()) }));
+    const txs = Ledger.summaryTxs(db).map(t => ({ ...t, period: Ledger.periodOf(t.date, ctx.cut()) }));
     const mine = txs.filter(t => t.period === m && t.type === 'expense');
     const sum = Ledger.monthSummary(txs, m), left = Ledger.daysBetween(now, end) + 1, elapsed = Ledger.daysBetween(start, now) + 1;
     const prevM = Ledger.shiftMonth(m, -1), before = Ledger.monthSummary(txs, prevM);
@@ -61,6 +61,10 @@ window.Home = function (ctx) {
 
     // Kartu utama: total saldo lalu tiga angka periode ini
     const total = Object.values(Ledger.balances(db.accounts, db.transactions)).reduce((a, b) => a + b, 0);
+    // Dana Darurat (saldo target yang diikuti) masuk Tabungan; talangan kantor yang belum diganti tidak ikut dibelanjakan
+    const fund = (db.goals || []).find(g => /dana darurat/i.test(String(g.name)));
+    const reserved = fund ? Ledger.goalSaved(fund, db.accounts, db.transactions) : 0;
+    const waiting = Ledger.pendingClaims(db.transactions).reduce((a, t) => a + t.amount, 0);
     const tile = (cls, name, value, note, go) => {
       const b = el('button', 'stat ' + cls); b.type = 'button'; b.onclick = go;
       b.append(el('span', 'mute', name), el('span', 'num', rp(value)), el('span', 'mute', note)); return b;
@@ -70,22 +74,33 @@ window.Home = function (ctx) {
     const stats = el('div', 'stats');
     stats.append(tile('inc', 'Pemasukan', sum.income, vs(sum.income, before.income), list('income')),
       tile('exp', 'Pengeluaran', sum.expense, vs(sum.expense, before.expense), list('expense')),
-      tile('sav', 'Tabungan', saved, sum.income ? `${Math.round(saved / sum.income * 100)}% pemasukan` : 'periode ini', () => ctx.show('budget')));
+      fund ? tile('sav', 'Tabungan', reserved, fund.account_id ? `saldo ${(db.accounts.find(a => a.id === fund.account_id) || {}).name || 'akun Dana Darurat'}` : 'saldo Dana Darurat', () => ctx.show('budget'))
+        : tile('sav', 'Tabungan', saved, saved < 0 ? 'diambil dari tabungan' : sum.income ? `${Math.round(saved / sum.income * 100)}% pemasukan` : 'periode ini', () => ctx.show('budget')));
     const amount = el('div', 'hero', rp(total));
     $('homeAssets').replaceChildren(el('div', 'mute', 'Total saldo'), amount, stats);
     ctx.count(amount, 'assets');
 
-    // Jatah harian: dari anggaran total bila ada, kalau tidak dari sisa pemasukan
-    const budget = db.budgets.find(b => b.scope === 'total'), limit = budget ? budget.amount : sum.income, rest = limit - sum.expense;
+    // Aman dibelanjakan: saldo di luar Dana Darurat, dikurangi talangan kantor yang belum diganti.
+    // Kalau anggaran total sudah diisi, dibatasi juga oleh sisa anggaran.
+    const budget = db.budgets.find(b => b.scope === 'total'), cash = Math.max(0, total - reserved);
     const hero = $('homeHero');
-    if (!limit) hero.replaceChildren(el('div', 'mute', 'Jatah harian'), el('div', 'mute', 'Buat anggaran atau catat pemasukan untuk melihat jatah harian.'));
-    else {
-      const perDay = Math.max(0, Math.floor(rest / left / 1000) * 1000), meter = el('div', 'meter'), fill = el('i', rest < 0 ? 'over' : '');
-      fill.style.width = Math.min(sum.expense / limit, 1) * 100 + '%'; meter.append(fill);
-      hero.replaceChildren(el('div', 'mute', rest < 0 ? `⚠️ Lewat ${budget ? 'anggaran' : 'pemasukan'}` : 'Aman dibelanjakan per hari'),
+    const note = [];
+    if (reserved) note.push(`Dana Darurat ${rp(reserved)} tidak dihitung`);
+    if (!budget) {
+      const perDay = Math.floor(cash / left / 1000) * 1000;
+      hero.replaceChildren(el('div', 'mute', 'Aman dibelanjakan per hari'),
+        el('div', 'big', rp(perDay)),
+        el('div', 'mute', `Saldo di luar Dana Darurat ${rp(cash)} untuk ${left} hari, sampai ${dm(end)}`),
+        ...(note.length ? [el('div', 'mute', note.join(' · '))] : []));
+    } else {
+      const rest = budget.amount - sum.expense, free = Math.min(rest, cash), perDay = Math.max(0, Math.floor(free / left / 1000) * 1000);
+      const meter = el('div', 'meter'), fill = el('i', rest < 0 ? 'over' : '');
+      fill.style.width = Math.min(sum.expense / budget.amount, 1) * 100 + '%'; meter.append(fill);
+      hero.replaceChildren(el('div', 'mute', rest < 0 ? '⚠️ Lewat anggaran' : 'Aman dibelanjakan per hari'),
         el('div', 'big', rp(rest < 0 ? -rest : perDay)),
-        el('div', 'mute', rest < 0 ? `${left} hari lagi sampai periode berakhir` : `Sisa ${rp(rest)} untuk ${left} hari, sampai ${dm(end)}`),
-        meter, el('div', 'mute', `Terpakai ${rp(sum.expense)} dari ${budget ? 'anggaran' : 'pemasukan'} ${rp(limit)} (${Math.round(sum.expense / limit * 100)}%)`));
+        el('div', 'mute', rest < 0 ? `${left} hari lagi sampai periode berakhir` : `Sisa anggaran ${rp(rest)}, saldo bebas ${rp(cash)}, untuk ${left} hari`),
+        ...(note.length ? [el('div', 'mute', note.join(' · '))] : []),
+        meter, el('div', 'mute', `Terpakai ${rp(sum.expense)} dari anggaran ${rp(budget.amount)} (${Math.round(sum.expense / budget.amount * 100)}%)`));
     }
 
     renderRange(db, now, cat);
@@ -124,7 +139,7 @@ window.Home = function (ctx) {
   }
 
   function renderRange(db, now, cat) {
-    const r = rangeOf(now), inside = db.transactions.filter(t => t.date >= r.start && t.date <= r.end);
+    const r = rangeOf(now), inside = Ledger.summaryTxs(db).filter(t => t.date >= r.start && t.date <= r.end);
     const spent = inside.filter(t => t.type === 'expense'), total = list => list.reduce((a, t) => a + t.amount, 0);
     const income = total(inside.filter(t => t.type === 'income')), out = total(spent);
     [...$('span').children].forEach(b => b.classList.toggle('on', b.dataset.v === span));

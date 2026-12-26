@@ -7,7 +7,7 @@ window.Manage = function (ctx) {
   const uses = id => ctx.db().transactions.filter(t => table() === 'accounts' ? t.account_id === id || t.to_account_id === id : t.category_id === id).length
     + ctx.db().bills.filter(b => (table() === 'accounts' ? b.account_id : b.category_id) === id).length;
   const say = t => $('mMsg').textContent = t;
-  const label = r => table() === 'accounts' ? r.name : `${r.name} (${r.kind === 'income' ? 'masuk' : 'keluar'})`;
+  const label = r => table() === 'accounts' ? r.name : `${r.name} (${r.kind === 'income' ? 'masuk' : 'keluar'}${r.hidden ? ', tersembunyi' : ''})`;
 
   function fill(keepId) {
     const rows = [...ctx.db()[table()]].sort((a, b) => label(a).localeCompare(label(b)));
@@ -26,6 +26,8 @@ window.Manage = function (ctx) {
     $('mTargetWrap').classList.toggle('hide', locked || !n);
     $('mInfo').textContent = locked ? 'Dipakai oleh fitur otomatis, jadi tidak bisa diubah.' : n ? `Dipakai ${n} catatan.` : 'Belum dipakai.';
     $('mDelete').textContent = 'Hapus';
+    $('mHide').classList.toggle('hide', table() !== 'categories' || locked);
+    $('mHide').textContent = item.hidden ? 'Tampilkan lagi' : 'Sembunyikan dari pilihan';
   }
   async function run(fn) {
     try { await fn(); ctx.changed(); } catch (e) { say('Gagal: ' + e.message); }
@@ -39,6 +41,11 @@ window.Manage = function (ctx) {
     if (ctx.db()[kind].some(r => r.id !== item.id && r.name.toLowerCase() === name.toLowerCase() && r.kind === item.kind)) return say('Nama itu sudah ada.');
     await ctx.store().rename(kind, item.id, name);
     fill(item.id); say('Nama diubah.');
+  });
+  $('mHide').onclick = () => run(async () => {
+    const item = current(), hidden = !item.hidden;
+    await ctx.store().saveRow('categories', { ...item, hidden });
+    fill(item.id); say(hidden ? 'Disembunyikan. Datanya tetap ada.' : 'Ditampilkan lagi.');
   });
   $('mDelete').onclick = () => run(async () => {
     const item = current(), kind = table(), n = uses(item.id), to = $('mTarget').value;

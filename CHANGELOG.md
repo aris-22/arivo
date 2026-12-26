@@ -1,5 +1,84 @@
 # Riwayat perubahan
 
+## 1.9.0 (26 Des 2026)
+
+- Rekap talangan kantor di filter Talangan kantor.
+- Tandai sekaligus sudah dibayar kantor, dengan konfirmasi.
+- Layar landscape: Total saldo di kanan atas, grafik beranda lebih tinggi.
+
+## 1.8.5 (26 Des 2026)
+
+- Grafik periode di beranda diberi ruang lebih tinggi di layar landscape.
+
+## 1.8.4 (26 Des 2026)
+
+- Filter Tabungan di History dihapus.
+
+## 1.8.3 (26 Des 2026)
+
+- Talangan kantor tidak lagi dikurangkan dari Aman dibelanjakan, karena uangnya sudah keluar dari saldo saat dicatat.
+- Grafik mingguan lebih tinggi.
+
+## 1.8.2 (26 Des 2026)
+
+- Petunjuk grafik mingguan tidak lagi terpotong di layar kecil.
+
+## 1.8.1 (26 Des 2026)
+
+- Aman dibelanjakan per hari dihitung dari saldo di luar Dana Darurat, dikurangi talangan menunggu. Tanpa anggaran, sisa pemasukan tidak dipakai lagi.
+- Sesuaikan saldo ada di pilihan awal catat transaksi.
+
+## 1.8.0 (26 Des 2026)
+
+- Tabung dihapus dari form. Menabung lewat Transfer ke akun target.
+- Target tabungan wajib terhubung ke akun. Opsi "sudah terkumpul" dan setoran manual dihapus.
+- Logika khusus Dana Darurat dihapus. Transfer ke akun target sudah dihitung sebagai tabungan.
+- Tombol cepat KRL, LRT, dan parkir dihapus.
+- Catat dari teks dihapus. Impor screenshot kini untuk riwayat bank dan e-wallet apa pun.
+
+## 1.7.4 (26 Des 2026)
+
+- Aman dibelanjakan per hari dibatasi saldo di luar Dana Darurat, dan tidak lagi mengurangkan Dana Darurat dari sisa pemasukan.
+
+## 1.7.3 (26 Des 2026)
+
+- Pengeluaran dari akun Dana Darurat diberi tanda "pakai Dana Darurat" di riwayat. Tanda ini ikut berubah bila pengeluarannya pindah ke akun lain.
+
+## 1.7.2 (26 Des 2026)
+
+- Aman dibelanjakan per hari tidak lagi menghitung saldo Dana Darurat dan talangan kantor yang belum diganti. Saldo Dana Darurat masuk ke kartu Tabungan.
+
+## 1.7.1 (26 Des 2026)
+
+- History: baris transaksi tanpa latar kartu, dipisah garis tipis. Total harian tetap.
+
+## 1.7.0 (26 Des 2026)
+
+- Talangan kantor: centang "Diganti kantor" saat mencatat. Tidak dihitung sebagai pengeluaran, dan penggantiannya tidak dihitung pemasukan.
+- Daftar yang belum diganti, ekspor CSV untuk klaim, dan catat pencairan ke akun mana pun.
+- Pemasukan "Reimburse" lama bisa ditandai sebagai penggantian.
+
+## 1.6.2 (26 Des 2026)
+
+- Khusus DEV: tombol "Samakan dengan production (buang data uji)" di Google Sheets Sync. Production hanya dibaca.
+
+## 1.6.1 (26 Des 2026)
+
+- Tombol cepat KRL mengisi form dengan Rp3.000 (tarif minimum), bisa diubah sebelum disimpan.
+
+## 1.6.0 (26 Des 2026)
+
+- Mutasi Dana Darurat (transfer ke/dari akun target, kategori Emergency Fund, pemasukan bervendor nama target) dihitung sebagai tabungan, bukan pemasukan/pengeluaran. Saldo tidak berubah.
+- Tagihan periode berikutnya bisa dibayar lebih awal.
+- Cek saldo: selisih kurang bisa dicatat sebagai pengeluaran "Tidak tercatat".
+- Kolom Tag dan kode data uji Finku dihapus.
+
+## 1.5.2 (26 Des 2026)
+- Kolom nominal memberi titik ribuan otomatis saat diketik, termasuk saat mengubah data lama.
+- Target tabungan bisa mengikuti saldo sebuah akun, misalnya dana darurat di Sea Bank.
+- Peringatan saat belanja atau transfer keluar dari akun tersebut.
+- Akun bersaldo nol tidak tampil di beranda (tampilkan lewat tombol "+N kosong"), dan kategori bisa disembunyikan.
+
 ## 1.5.1 (26 Des 2026)
 - Dokumentasi: panduan pengguna dan dokumen operasional.
 - Apps Script: laporan PDF disimpan di folder `Laporan`, dan cadangan mingguan di folder `Cadangan`.

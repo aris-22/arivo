@@ -144,8 +144,8 @@ window.Report = function (ctx) {
     const bm = custom ? trendM : m; // anggaran berlaku per periode: rentang bebas memakai periode terakhirnya
     section('Anggaran', 'Batas belanja per periode yang Anda tetapkan dan pemakaiannya pada periode terakhir di laporan. Sisa minus berarti melewati batas.');
     const used = b => {
-      if (b.scope === 'bucket' && b.name === 'Tabungan') return sum(db.transactions.filter(t => Ledger.periodOf(t.date, cut) === bm && (t.type === 'save' || (t.type === 'expense' && Ledger.bucketOf(own(t.category_id)) === 'Tabungan'))));
-      return sum(db.transactions.filter(t => t.type === 'expense' && Ledger.periodOf(t.date, cut) === bm && (b.scope === 'total' || (b.scope === 'bucket' ? Ledger.bucketOf(own(t.category_id)) === b.name : b.scope === 'group' ? own(t.category_id).grp === b.name : own(t.category_id).name === b.name))));
+      if (b.scope === 'bucket' && b.name === 'Tabungan') return Math.max(0, sum(Ledger.summaryTxs(db).filter(t => Ledger.periodOf(t.date, cut) === bm && (t.type === 'save' || (t.type === 'expense' && Ledger.bucketOf(own(t.category_id)) === 'Tabungan')))));
+      return sum(Ledger.summaryTxs(db).filter(t => t.type === 'expense' && Ledger.periodOf(t.date, cut) === bm && (b.scope === 'total' || (b.scope === 'bucket' ? Ledger.bucketOf(own(t.category_id)) === b.name : b.scope === 'group' ? own(t.category_id).grp === b.name : own(t.category_id).name === b.name))));
     };
     table(['Anggaran', 'Batas', 'Terpakai', 'Sisa'], db.budgets.map(b => { const u = used(b); return [b.scope === 'total' ? 'Total pengeluaran' : b.name, rp(b.amount), rp(u), rp(b.amount - u)]; }), [56, 42, 42, 42], [1, 2, 3]);
 
@@ -158,7 +158,7 @@ window.Report = function (ctx) {
     table(['Tagihan', 'Jatuh tempo', 'Nominal', 'Status'], bills, [62, 36, 36, 48], [2]);
 
     section('Target tabungan', 'Dana yang sudah terkumpul untuk tiap target (kondisi saat ini).');
-    table(['Target', 'Terkumpul', 'Sasaran', 'Capaian'], db.goals.map(g => { const have = g.opening + sum(db.transactions.filter(t => t.type === 'save' && t.goal_id === g.id)); return [g.name, rp(have), g.target ? rp(g.target) : '-', pct(have, g.target)]; }), [62, 42, 42, 36], [1, 2, 3]);
+    table(['Target', 'Terkumpul', 'Sasaran', 'Capaian'], db.goals.map(g => { const have = Ledger.goalSaved(g, db.accounts, db.transactions); return [g.name, rp(have), g.target ? rp(g.target) : '-', pct(have, g.target)]; }), [62, 42, 42, 36], [1, 2, 3]);
 
     section('Aset investasi', 'Nilai investasi = jumlah x harga terakhir (1 lot saham = 100 lembar). Untung/rugi belum direalisasi. Kekayaan bersih = saldo akun + investasi.');
     const value = (a, price) => Math.round(a.qty * (a.type === 'stock' ? 100 : 1) * price), assets = db.assets || [], inv = assets.reduce((x, a) => x + value(a, a.price), 0);
@@ -166,7 +166,7 @@ window.Report = function (ctx) {
     y += 2; text(`Kekayaan bersih saat ini: ${rp(totalBal + inv)} (akun ${rp(totalBal)} + investasi ${rp(inv)}).`, 10, { bold: true });
 
     section('Daftar semua transaksi periode ini', 'Rincian lengkap sebagai bukti angka di atas, terbaru lebih dulu. Termasuk transfer, tabungan, dan penyesuaian.');
-    const kinds = { expense: 'Keluar', income: 'Masuk', transfer: 'Transfer', save: 'Tabungan', adjust: 'Sesuaikan' };
+    const kinds = { expense: 'Keluar', income: 'Masuk', transfer: 'Transfer', save: 'Tabungan', adjust: 'Sesuaikan', claim: 'Talangan' };
     table(['Tanggal', 'Jenis', 'Akun', 'Vendor / keterangan', 'Kategori', 'Nominal'], [...mine].sort((a, b) => b.date.localeCompare(a.date)).map(t =>
       [fmt(t.date, { day: '2-digit', month: '2-digit' }), kinds[t.type], t.type === 'transfer' ? `${accName(data, t.account_id)} -> ${accName(data, t.to_account_id)}` : accName(data, t.account_id), [t.vendor, t.note].filter(Boolean).join(' - ') || '-', cat(t.category_id).name || '-', rp(t.amount)]), [15, 19, 30, 56, 34, 28], [5]);
 

@@ -44,7 +44,7 @@ window.Importer = function (ctx) {
         const words = (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).flatMap(l => l.words).map(x => ({ text: x.text, ...x.bbox }));
         words.width = canvas.width;
         if (Livin.matches(words)) cards.push(Livin.history(words, canvas.width));
-        else groups.push(GoPay.history(words, canvas.width));
+        else { const rows = GoPay.history(words, canvas.width); groups.push(rows.length ? rows : Generic.history(words)); }
       }
       if (cards.length) await ctx.ensureCard();
       const db = ctx.db(), known = { accounts: db.accounts, categories: db.categories, transactions: db.transactions, past: ctx.history(), methods: load(METHODS, {}), aliases: load(ALIASES, {}) };
@@ -58,6 +58,7 @@ window.Importer = function (ctx) {
   function field(tag, value, label, on, type) {
     const i = document.createElement(tag); if (type) i.type = type; i.value = value; i.setAttribute('aria-label', label); i.onchange = () => { on(i.value); keep(KEY, list); total(); }; return i;
   }
+  const rupiah = i => (i.inputMode = 'numeric', i);
   function select(rows, value, label, on) {
     const s = document.createElement('select'); s.append(...rows.map(([v, t]) => new Option(t, v))); s.value = value; s.setAttribute('aria-label', label); s.onchange = () => { on(s.value); keep(KEY, list); render(); }; return s;
   }
@@ -74,7 +75,7 @@ window.Importer = function (ctx) {
     $('draftList').replaceChildren(...list.map(x => {
       const card = el('div', 'draft' + (x.on ? '' : ' off')), top = el('div', 'searchRow'), check = document.createElement('input');
       check.type = 'checkbox'; check.checked = x.on; check.setAttribute('aria-label', 'Ikut disimpan'); check.onchange = () => { x.on = check.checked; card.classList.toggle('off', !x.on); keep(KEY, list); total(); };
-      top.append(check, field('input', x.vendor, 'Nama', v => x.vendor = v), field('input', x.amount.toLocaleString('id-ID'), 'Nominal', v => x.amount = Ledger.parseAmount(v) || x.amount));
+      top.append(check, field('input', x.vendor, 'Nama', v => x.vendor = v), rupiah(field('input', x.amount.toLocaleString('id-ID'), 'Nominal', v => x.amount = Ledger.parseAmount(v) || x.amount)));
       const mid = el('div', 'searchRow');
       mid.append(field('input', x.date, 'Tanggal', v => x.date = v, 'date'), select([['expense', 'Keluar'], ['income', 'Masuk'], ['transfer', 'Transfer']], x.type, 'Jenis', v => {
         x.type = v; x.category_id = null; x.to_account_id = null;

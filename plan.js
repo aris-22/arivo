@@ -10,18 +10,18 @@ window.Plan = function (ctx) {
   const bar = (ratio, cls) => { const t = el('div', 'track'), i = el('i'); i.style.width = Math.min(Math.max(ratio, 0), 1) * 100 + '%'; i.style.background = cls; t.append(i); return t; };
 
   // ---------- anggaran
-  const periodTx = date => { const p = Ledger.periodOf(date, ctx.cut()); return db().transactions.filter(t => t.type === 'expense' && Ledger.periodOf(t.date, ctx.cut()) === p); };
+  const periodTx = date => { const p = Ledger.periodOf(date, ctx.cut()); return Ledger.summaryTxs(db()).filter(t => t.type === 'expense' && Ledger.periodOf(t.date, ctx.cut()) === p); };
   const matches = (b, t) => b.scope === 'total' || (b.scope === 'bucket' ? Ledger.bucketOf(cat(t.category_id)) === b.name : (b.scope === 'group' ? cat(t.category_id).grp === b.name : cat(t.category_id).name === b.name));
   const isSaving = b => b.scope === 'bucket' && b.name === 'Tabungan';
   const used = (b, date, skip) => periodTx(date).filter(t => t.id !== skip && matches(b, t)).reduce((x, t) => x + t.amount, 0)
     // Setoran ke target juga terhitung menabung
-    + (isSaving(b) ? db().transactions.filter(t => t.type === 'save' && Ledger.periodOf(t.date, ctx.cut()) === Ledger.periodOf(date, ctx.cut())).reduce((x, t) => x + t.amount, 0) : 0);
+    + (isSaving(b) ? Ledger.summaryTxs(db()).filter(t => t.type === 'save' && Ledger.periodOf(t.date, ctx.cut()) === Ledger.periodOf(date, ctx.cut())).reduce((x, t) => x + t.amount, 0) : 0);
   const label = b => b.scope === 'total' ? 'Total pengeluaran' : b.name;
   const status = r => r > 1 ? ['⛔ Lewat anggaran', 'var(--bad)'] : r >= .8 ? ['⚠️ Hampir habis', '#eda100'] : ['✅ Aman', 'var(--acc)'];
 
   // Berapa pemasukan yang sudah diberi pos, dan pembagian pemakaiannya
   function renderAllocation(now) {
-    const m = Ledger.periodOf(now, ctx.cut()), of = month => db().transactions.filter(t => Ledger.periodOf(t.date, ctx.cut()) === month);
+    const m = Ledger.periodOf(now, ctx.cut()), of = month => Ledger.summaryTxs(db()).filter(t => Ledger.periodOf(t.date, ctx.cut()) === month);
     const incomeOf = month => of(month).filter(t => t.type === 'income').reduce((x, t) => x + t.amount, 0);
     const current = incomeOf(m), income = current || incomeOf(Ledger.shiftMonth(m, -1));
     const sum = scope => db().budgets.filter(b => b.scope === scope).reduce((x, b) => x + b.amount, 0);
@@ -31,6 +31,7 @@ window.Plan = function (ctx) {
       if (t.type === 'expense') use[names.indexOf(Ledger.bucketOf(cat(t.category_id)))] += t.amount;
       if (t.type === 'save') use[2] += t.amount;
     });
+    use[2] = Math.max(0, use[2]);
     const strip = values => {
       const bar = el('div', 'alloc'), total = Math.max(income, values.reduce((x, v) => x + Math.max(v, 0), 0)) || 1;
       values.forEach((v, i) => { const s = el('i'); s.style.width = Math.max(v, 0) / total * 100 + '%'; s.style.background = colors[i]; bar.append(s); }); return bar;
@@ -63,10 +64,10 @@ window.Plan = function (ctx) {
     }) : [el('p', 'mute', 'Belum ada anggaran. Mulai dari total per periode, lalu tambah per kategori kalau perlu.')]));
   }
   function fillScopes() {
-    const groups = [...new Set(db().categories.filter(c => c.kind === 'expense').map(c => c.grp))];
+    const groups = [...new Set(db().categories.filter(c => c.kind === 'expense' && !c.hidden).map(c => c.grp))];
     const group = (name, rows) => { const g = document.createElement('optgroup'); g.label = name; g.append(...rows); return g; };
     $('budgetScope').replaceChildren(new Option('Total pengeluaran', 'total:'), group('Per kelompok', groups.map(g => new Option(g, 'group:' + g))),
-      group('Per kategori', db().categories.filter(c => c.kind === 'expense').map(c => c.name).sort().map(n => new Option(n, 'category:' + n))));
+      group('Per kategori', db().categories.filter(c => c.kind === 'expense' && !c.hidden).map(c => c.name).sort().map(n => new Option(n, 'category:' + n))));
   }
   $('budgetForm').onsubmit = async ev => {
     ev.preventDefault();
@@ -80,7 +81,13 @@ window.Plan = function (ctx) {
   // Sisa jatah saat mencatat pengeluaran
   function hint() {
     const box = $('budgetHint'); box.replaceChildren();
-    if (ctx.type() !== 'expense') return;
+    const type = ctx.type(), amount = Ledger.parseAmount($('amount').value.trim()) || 0, from = $('account').value;
+    // Belanja atau transfer keluar dari akun dana darurat: ingatkan, tidak menghalangi
+    if (type === 'expense' || type === 'transfer') db().goals.filter(g => g.account_id === from).forEach(g => {
+      const old = db().transactions.find(t => t.id === ctx.editingId()), back = old && old.account_id === from && old.type !== 'income' ? old.amount : 0;
+      box.append(el('div', 'near', `🛟 Ini memakai ${g.name}${amount ? `. Sisa ${rp(savedOf(g) + back - amount)} setelah ini` : ` (${rp(savedOf(g))})`}`));
+    });
+    if (type !== 'expense' || $('claim').checked) return;
     const c = cat($('category').value), date = $('date').value || ctx.today(), typed = Ledger.parseAmount($('amount').value.trim()) || 0;
     const list = db().budgets.filter(b => !isSaving(b) && (b.scope === 'total' || (b.scope === 'bucket' ? !!c.name && Ledger.bucketOf(c) === b.name : b.scope === 'group' ? b.name === c.grp : b.name === c.name)));
     list.forEach(b => {
@@ -90,10 +97,16 @@ window.Plan = function (ctx) {
   }
 
   // ---------- target tabungan
-  const savedOf = g => g.opening + db().transactions.filter(t => t.type === 'save' && t.goal_id === g.id).reduce((x, t) => x + t.amount, 0);
+  const savedOf = g => Ledger.goalSaved(g, db().accounts, db().transactions);
+  const linked = g => db().accounts.find(a => a.id === g.account_id);
+  function fillGoalAccounts(id) {
+    $('goalAccount').replaceChildren(...db().accounts.map(a => new Option(a.name, a.id)));
+    $('goalAccount').value = id || '';
+  }
   let editGoal = null;
-  function resetGoal() { editGoal = null; $('goalForm').reset(); $('goalTitle').textContent = 'Add Goal'; $('goalCancel').classList.add('hide'); $('goalMsg').textContent = ''; }
+  function resetGoal() { editGoal = null; $('goalForm').reset(); fillGoalAccounts(''); $('goalTitle').textContent = 'Add Goal'; $('goalCancel').classList.add('hide'); $('goalMsg').textContent = ''; }
   function renderGoals() {
+    fillGoalAccounts($('goalAccount').value);
     $('goalList').replaceChildren(...(db().goals.length ? db().goals.map(g => {
       const have = savedOf(g), card = el('div', 'card budget'), head = el('div', 'line');
       head.append(el('div', '', `🎯 ${g.name}`), el('div', 'num', g.target ? `${Math.round(have / g.target * 100)}%` : ''));
@@ -103,34 +116,28 @@ window.Plan = function (ctx) {
         const months = Math.max(1, Math.ceil(Ledger.daysBetween(ctx.today(), g.deadline) / 30.4));
         card.append(el('div', 'mute', `Tenggat ${dmy(g.deadline)} · perlu ${rp(Math.ceil((g.target - have) / months / 1000) * 1000)} per bulan`));
       }
+      const acc = linked(g);
+      if (acc) card.append(el('div', 'mute', `Mengikuti saldo ${acc.name}. Transfer ke akun ini untuk menambah.`));
       const foot = el('div', 'actions');
-      foot.append(button('mini', 'Setor / tarik', () => ctx.startSave(g.id)), button('mini', 'Ubah', () => {
-        resetGoal(); editGoal = g; $('goalName').value = g.name; $('goalTarget').value = g.target || ''; $('goalOpening').value = g.opening || ''; $('goalDeadline').value = g.deadline || '';
+      foot.append(button('mini', 'Ubah', () => {
+        resetGoal(); editGoal = g; $('goalName').value = g.name; $('goalTarget').value = g.target ? g.target.toLocaleString('id-ID') : ''; $('goalDeadline').value = g.deadline || ''; fillGoalAccounts(g.account_id);
         $('goalTitle').textContent = 'Edit Goal'; $('goalCancel').classList.remove('hide'); $('goalTitle').scrollIntoView();
       }), twoTap('Hapus', async () => { await ctx.store().removeRow('goals', g.id); renderGoals(); ctx.refresh(); }));
       card.append(foot); return card;
     }) : [el('p', 'mute', 'Belum ada target tabungan.')]));
-    const sel = $('goal').value; $('goal').replaceChildren(...db().goals.map(g => new Option(g.name, g.id))); if (sel) $('goal').value = sel;
+    const sel = $('goal').value; $('goal').replaceChildren(...db().goals.filter(g => !linked(g)).map(g => new Option(g.name, g.id))); if (sel) $('goal').value = sel;
   }
   $('goalCancel').onclick = resetGoal;
   $('goalForm').onsubmit = async ev => {
     ev.preventDefault();
-    const name = $('goalName').value.trim(), target = amountOf('goalTarget'), opening = amountOf('goalOpening');
+    const name = $('goalName').value.trim(), target = amountOf('goalTarget');
     if (!name) return void ($('goalMsg').textContent = 'Isi nama target.');
-    if (target === null || opening === null) return void ($('goalMsg').textContent = 'Nominal tidak valid.');
-    try { await ctx.store().saveRow('goals', { ...(editGoal ? { id: editGoal.id } : {}), name, target, opening, deadline: $('goalDeadline').value || null }); resetGoal(); renderGoals(); }
+    if (target === null) return void ($('goalMsg').textContent = 'Nominal tidak valid.');
+    if (!$('goalAccount').value) return void ($('goalMsg').textContent = 'Pilih akun yang diikuti. Buat akunnya dulu di Kelola jika belum ada.');
+    try { await ctx.store().saveRow('goals', { ...(editGoal ? { id: editGoal.id } : {}), name, target, opening: 0, account_id: $('goalAccount').value, deadline: $('goalDeadline').value || null }); resetGoal(); renderGoals(); }
     catch (e) { $('goalMsg').textContent = 'Gagal menyimpan: ' + e.message; }
   };
 
-  // ---------- catat dari teks (notifikasi, email, atau teks yang disalin dari screenshot)
-  $('pasteBtn').onclick = () => $('pasteBox').classList.toggle('hide');
-  $('pasteGo').onclick = () => {
-    const found = Parse.receipt($('pasteText').value, { today: ctx.today(), accounts: db().accounts, history: ctx.history() });
-    if (!found.amount) return void ($('pasteMsg').textContent = 'Nominal tidak ditemukan. Pastikan teksnya memuat "Rp".');
-    ctx.fill(found);
-    $('pasteText').value = ''; $('pasteBox').classList.add('hide'); $('chooser').classList.add('hide'); $('pasteMsg').textContent = '';
-    $('msg').textContent = 'Form sudah terisi dari teks. Periksa lalu Simpan.';
-  };
 
   // ---------- pengingat
   const gcal = (title, dates, rule) => 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title, dates, ctz: 'Asia/Jakarta', recur: rule });
