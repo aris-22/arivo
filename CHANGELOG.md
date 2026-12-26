@@ -1,5 +1,8 @@
 # Riwayat perubahan
 
+## 1.3.1 (26 Des 2026)
+- Logo Arivo di bagian atas diberi alas putih agar jelas di latar gelap.
+
 ## 1.3.0 (26 Des 2026)
 - Logo bank dan merchant ikut tersinkron ke semua perangkat.
 
