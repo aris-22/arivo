@@ -1,6 +1,6 @@
 # Arivo
 
-**Versi 1.1.0** · 26 Des 2026 · [Riwayat perubahan](CHANGELOG.md)
+**Versi 1.5.0** · 26 Des 2026 · [Riwayat perubahan](CHANGELOG.md)
 
 Aplikasi pencatatan keuangan pribadi: web statis (tanpa build), data di browser, sinkron opsional ke Google Sheets milik sendiri, dan draf otomatis dari email bank. Rincian API ada di [docs/API.md](docs/API.md).
 
@@ -73,7 +73,7 @@ Jika muncul peringatan "aplikasi belum diverifikasi" saat memberi izin: itu skri
 Unggah semua berkas ke repo publik, lalu Settings > Pages > Deploy from a branch > `main` / root.
 
 ## Memperbarui
-- **Tampilan/aplikasi:** push ke `main`; GitHub Pages terbit ulang sendiri dalam beberapa menit, lalu muat ulang aplikasi.
+- **Tampilan/aplikasi:** naikkan `VERSI` di `sw.js` dan nomor versi di Settings, lalu push ke `main`; GitHub Pages terbit ulang sendiri dalam beberapa menit, lalu muat ulang aplikasi.
 - **Skrip:** tempel `Code.gs` baru di Apps Script, lalu Deploy versi baru (lihat di atas). Data tidak berubah.
 Pratinjau di claude.ai tidak bisa menyambung ke Google Sheets; sinkron hanya jalan di halaman yang sudah di-deploy.
 

@@ -71,7 +71,7 @@
     if (!snap) return null;
     const tx = {};
     Object.keys(snap.tx || {}).forEach(id => { const v = snap.tx[id]; tx[id] = v[0] === '[' ? digest(v) : v; });
-    return { tx, base: snap.base || baseOf(JSON.parse(snap.state || '{}')) };
+    return { tx, base: snap.base || baseOf(JSON.parse(snap.state || '{}')), seen: snap.seen };
   }
   // Nama yang sama dibuat di dua perangkat dianggap satu
   const nameKey = { accounts: x => x.name.toLowerCase(), categories: x => x.kind + ':' + x.name.toLowerCase(), budgets: x => x.scope + ':' + x.name };
@@ -118,31 +118,44 @@
     if (remove.length > 20 && remove.length > Object.keys(before).length / 2) throw new Error(`${remove.length} transaksi hilang di perangkat ini. Sinkron dihentikan; pakai "Ambil ulang dari Sheets".`);
 
     // Ambil isi sheet dulu, gabungkan, baru kirim. Perubahan perangkat lain tidak tertimpa.
-    const got = await ask('pull', {}), theirs = got.state ? JSON.parse(hash(got.state)) : null;
+    const seen = (snap && snap.seen) || {}, got = await ask('pull', { known: { bulan: seen.bulan || {}, state: seen.state || '', logos: seen.logos || '' } });
+    const part = !!got.bulan, known = part ? got.ada : !!got.state; // server lama mengirim semuanya
+    const theirs = got.state ? JSON.parse(hash(got.state)) : null, theirLogos = part ? got.logos : theirs && (theirs.logos || {});
+    if (theirs) theirs.logos = {};
+    // Tidak dikirim = sama dengan sinkron terakhir, jadi isi perangkat ini sudah yang terbaru
+    const theirBase = known ? Object.assign({}, theirs ? baseOf(theirs) : snap.base, { logos: theirLogos ? digest(hash(mergeLogos(theirLogos))) : snap.base.logos }) : null;
     let state, moved = {};
     if (snap && theirs) ({ state, moved } = mergeState(snap.base, db, theirs, new Set(changed.flatMap(t => [t.account_id, t.to_account_id, t.category_id]))));
-    else state = Object.assign({}, theirs || stateOf(db), { logos: mergeLogos(theirs && theirs.logos, db.logos) });
+    else state = Object.assign({}, theirs || stateOf(db));
+    state.logos = mergeLogos(theirLogos, db.logos);
     const next = Object.assign({}, db, state);
     LISTS.forEach(k => { if (next[k]) next[k] = next[k].slice(); });
     // Tanpa snapshot, akun dan kategori dicocokkan lewat nama karena id tiap perangkat berbeda
-    const names = snap && theirs ? next : db;
+    const names = snap && known ? next : db;
     const point = t => moved[t.account_id] || moved[t.to_account_id] || moved[t.category_id] ? Object.assign({}, t, { account_id: moved[t.account_id] || t.account_id, to_account_id: moved[t.to_account_id] || t.to_account_id, category_id: moved[t.category_id] || t.category_id }) : t;
     const send = changed.map(t => toRow(point(t), names));
     const upsert = send.filter(usable), stuck = send.filter(r => !usable(r)); // satu catatan rusak tidak menghentikan sinkron
 
-    const rows = new Map(got.transaksi.map(r => [r.id, r]));
+    // Bulan yang tidak berubah disusun ulang dari catatan di perangkat ini
+    const monthOf = d => /^\d{4}-\d{2}-/.test(d) ? d.slice(0, 7) : 'lain', loose = new Set(seen.lain || []), dirty = new Set(changed.map(t => t.id));
+    const still = m => part && m !== 'lain' && !!(seen.bulan || {})[m] && seen.bulan[m] === got.bulan[m];
+    const rows = new Map();
+    if (part) real.forEach(t => { if (!dirty.has(t.id) && !loose.has(t.id) && still(monthOf(t.date))) rows.set(t.id, toRow(t, then)); });
+    got.transaksi.forEach(r => rows.set(r.id, r));
     remove.forEach(id => rows.delete(id));
     upsert.concat(stuck).forEach(r => rows.set(r.id, r));
     // Baris lama masih memakai nama sebelum diganti: ikuti nama barunya, jangan membuat akun baru
     const latest = (list, name, kind) => {
-      const x = snap && theirs && name && (theirs[list] || []).find(y => y.name.toLowerCase() === name.toLowerCase() && (!kind || y.kind === kind));
+      const x = snap && known && name && ((theirs || then)[list] || []).find(y => y.name.toLowerCase() === name.toLowerCase() && (!kind || y.kind === kind));
       return ((x && next[list].find(y => y.id === x.id)) || { name }).name;
     };
-    const bad = new Set(stuck.map(r => r.id)), mine = new Set(upsert.map(r => r.id)), tx = []; let skipped = 0;
+    const lewat = {}; Object.keys(seen.lewat || {}).forEach(m => { if (still(m)) lewat[m] = seen.lewat[m]; });
+    const bad = new Set(stuck.map(r => r.id)), mine = new Set(upsert.map(r => r.id)), tx = [];
     rows.forEach(r => {
       if (bad.has(r.id)) return;
+      const m = monthOf(r.tanggal);
       r = Object.assign({}, r, { tanggal: isoDate(r.tanggal) });
-      if (!usable(r)) return void skipped++;
+      if (!usable(r)) return void (lewat[m] = (lewat[m] || 0) + 1);
       if (!mine.has(r.id)) {
         const now = { akun: latest('accounts', r.akun), ke_akun: latest('accounts', r.ke_akun), kategori: latest('categories', r.kategori, r.jenis) };
         if (Object.keys(now).some(k => String(now[k] || '').toLowerCase() !== String(r[k] || '').toLowerCase())) { Object.assign(r, now); upsert.push(r); }
@@ -152,11 +165,22 @@
     const kept = real.filter(t => bad.has(t.id)).map(point);
     next.transactions = tx.concat(kept, demo.map(t => Object.assign(fromRow(toRow(t, names), next), { demo: true })));
 
-    const base = baseOf(next), stateNew = !theirs || !same(base, baseOf(theirs));
-    if (upsert.length || remove.length || stateNew) await ask('push', { upsert, remove, state: stateNew ? stateOf(next) : undefined });
+    const base = baseOf(next), stateNew = !known || !same(base, theirBase), logosNew = !known || base.logos !== theirBase.logos;
+    if (upsert.length || remove.length || stateNew) {
+      const body = stateNew ? stateOf(next) : undefined, light = part && stateNew && !logosNew;
+      if (light) delete body.logos;
+      await ask('push', Object.assign({ upsert, remove, state: body }, light ? { keepLogos: true } : {}));
+    }
+    // Bulan yang baru saja kita ubah diambil lagi di sinkron berikutnya
+    let now;
+    if (part) {
+      const bulan = Object.assign({}, got.bulan); delete bulan.lain; upsert.forEach(r => delete bulan[monthOf(r.tanggal)]);
+      now = { bulan, lain: got.transaksi.filter(r => monthOf(r.tanggal) === 'lain').map(r => r.id), lewat, state: stateNew ? '' : got.sidik.state, logos: logosNew ? '' : got.sidik.logos };
+    }
+    const skipped = Object.values(lewat).reduce((a, n) => a + n, 0);
     const done = {}, used = new Set(upsert.flatMap(r => String(r.sumber || '').split(' ')).filter(Boolean));
     tx.forEach(t => done[t.id] = canon(toRow(t, next)));
-    return { db: next, snap: { tx: done, base }, drafts: got.draf.filter(d => !String(d.sumber).split(' ').some(x => used.has(x))), sent: mine.size, removed: remove.length, skipped: skipped + stuck.length };
+    return { db: next, snap: Object.assign({ tx: done, base }, now ? { seen: now } : {}), drafts: got.draf.filter(d => !String(d.sumber).split(' ').some(x => used.has(x))), sent: mine.size, removed: remove.length, skipped: skipped + stuck.length };
   }
   // Draf server menjadi draf layar yang sama dengan hasil screenshot
   function toDraft(r, db) {
@@ -164,10 +188,10 @@
       note: [r.jam, r.catatan].filter(Boolean).join(' · '), account_id: account(db, r.akun), to_account_id: r.jenis === 'transfer' ? account(db, r.ke_akun) : null,
       category_id: category(db, r.kategori, r.jenis), on: true, hints: [], why: r.alasan && !/^(BNI|BNI \+ BTN)$/.test(r.alasan) ? r.alasan : '' };
   }
-  const snapshotOf = db => {
+  const snapshotOf = (db, old) => {
     const tx = {};
     db.transactions.filter(t => !t.demo).forEach(t => tx[t.id] = canon(toRow(t, db)));
-    return { tx, base: baseOf(db) };
+    return Object.assign({ tx, base: baseOf(db) }, old && old.seen ? { seen: old.seen } : {});
   };
   const api = { run, mergeLogos, toRow, fromRow, toDraft, snapshotOf };
   if (typeof module !== 'undefined') module.exports = api; else root.Sync = api;

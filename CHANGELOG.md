@@ -1,5 +1,14 @@
 # Riwayat perubahan
 
+## 1.5.0 (26 Des 2026)
+- Aplikasi bisa dibuka dan mencatat tanpa internet, lalu terkirim saat online.
+- Sinkron jauh lebih ringan: hanya mengambil yang berubah.
+- Pemberitahuan versi baru, tanpa campuran file lama dan baru.
+- Cek saldo mingguan.
+- Panduan Shortcut iPhone yang lebih singkat, lengkap dengan tombol salin.
+- Laporan bulanan otomatis ke email dan Google Drive.
+- Apps Script: `pull` bertahap (`known`), kiriman teks `arivo:<kunci>` dari Shortcut, dan `Laporan.gs`. Perlu deploy versi baru.
+
 ## 1.4.1 (26 Des 2026)
 - Perubahan dari dua perangkat digabung, tidak saling menimpa.
 - Penyimpanan HP penuh tidak lagi berisiko menghapus data di Sheets, dan ada peringatannya.

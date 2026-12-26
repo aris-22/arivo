@@ -45,7 +45,7 @@
   const keepJson = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch (e) {} };
   const loadSync = () => loadJson('bukukas-sync');
   const FULL = 'Penyimpanan perangkat penuh, perubahan belum tersimpan di sini.';
-  let changed = null;
+  let changed = null, checkDue = () => false, openCheck = null;
   let plan = null, ux = null, home = null, extra = null, txPage = null, assets = null, io = null, back = 'home';
   let db = { accounts: [], categories: [], transactions: [], bills: [], budgets: [], goals: [] }, type = 'expense', editing = null, store;
 
@@ -698,7 +698,7 @@
     }
     useSample = hasFinku && !db.transactions.some(t => t.demo);
     $('testData').classList.toggle('hide', !hasFinku);
-    plan = Plan({ $, el, rp, today, cut, history, db: () => db, store: () => store, type: () => type, editingId: () => editing && editing.id,
+    plan = Plan({ $, el, rp, today, cut, history, checkDue: () => checkDue(), openCheck: () => openCheck(), db: () => db, store: () => store, type: () => type, editingId: () => editing && editing.id,
       refresh: () => render(),
       startSave: id => { show('add'); reset(); setType('save'); $('goal').value = id; },
       fill: f => {
@@ -796,6 +796,8 @@
     $('fab').addEventListener('click', quickPay);
     let added = true; try { added = !!localStorage.getItem('bukukas-emoney'); } catch (e) {}
     if (!added) ensureCard().then(() => localStorage.setItem('bukukas-emoney', '1')).catch(e => console.error(e));
+    const check = Check({ $, el, rp, today, db: () => db, store: () => store, refresh: () => render(), toast: (t, undo) => ux.toast(t, undo) });
+    checkDue = () => check.due(); openCheck = () => check.open(true);
     // ---- Sinkron Google Sheets ----
     let busy = false, again = false, timer = null, importer = null;
     const note = text => { $('syncMsg').textContent = text; };
@@ -818,12 +820,13 @@
     };
     const syncNow = async () => {
       if (!loadSync()) return;
+      if (!navigator.onLine) return note('Tanpa internet. Catatan tersimpan di perangkat ini dan dikirim saat online.');
       if (busy) return void (again = true);
       busy = true; clearTimeout(timer); note('Menyinkronkan…');
       try {
         const before = JSON.stringify(db), res = await Sync.run({ ...JSON.parse(before), logos: Brand.all() }, loadJson('bukukas-snapshot'), call);
         if (JSON.stringify(db) !== before) { // ada perubahan saat menunggu: jangan ditimpa, ulangi
-          keepJson('bukukas-snapshot', Sync.snapshotOf(JSON.parse(before))); changed(); return;
+          keepJson('bukukas-snapshot', Sync.snapshotOf(JSON.parse(before), loadJson('bukukas-snapshot'))); changed(); return;
         }
         try { Brand.use(res.db.logos); } catch (e) { note('Penyimpanan penuh, sebagian logo tidak tersimpan.'); }
         delete res.db.logos; // logo disimpan sendiri oleh Brand
@@ -865,6 +868,7 @@
     $('syncOff').onclick = () => { keepJson('bukukas-sync', null); keepJson('bukukas-snapshot', null); $('syncUrl').value = $('syncKey').value = ''; note('Sambungan diputus. Data di perangkat ini tetap ada.'); };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
     setTimeout(syncNow, 300);
+    Phone({ $, el, config: loadSync, online: () => syncNow() });
     const discard = sources => { if (sources.length && loadSync()) call('rejectDrafts', { sumber: sources }).catch(e => note('Gagal membuang draf di server: ' + e.message)); };
     importer = Importer({ $, el, ensureCard, discard, db: () => db, store: () => store, history, refresh: () => render() });
     $('login').classList.add('hide'); $('rMonth').value = thisPeriod(); show('home');

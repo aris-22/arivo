@@ -1,6 +1,6 @@
 # API Arivo
 
-**Versi 1.1.0** · 26 Des 2026
+**Versi 1.5.0** · 26 Des 2026
 
 Satu alamat: web app Apps Script (`https://script.google.com/macros/s/<ID>/exec`).
 `GET` hanya memastikan server hidup (balasan `{"ok":true,"app":"arivo"}`). Semua data lewat `POST` berisi JSON, `Content-Type: text/plain`.
@@ -15,11 +15,14 @@ Balasan: `{ "ok": true, ... }` atau `{ "ok": false, "error": "..." }`. Kunci tid
 |---|---|---|
 | ping | | |
 | pull | | `transaksi[]`, `draf[]` (status baru), `state` |
-| push | `upsert[]`, `remove[]` (id), `state` (opsional) | `saved`, `removed` |
+| pull bertahap | `known: { bulan: { "2026-12": sidik }, state, logos }` | hanya bulan yang sidiknya berbeda, `bulan`, `sidik`, `ada`, serta `state` dan `logos` bila berubah |
+| push | `upsert[]`, `remove[]` (id), `state` (opsional), `keepLogos` | `saved`, `removed` |
 | addDrafts | `rows[]` | `added` |
 | rejectDrafts | `sumber[]` | |
 | scanEmail | | `added` |
 
+- Kiriman bukan JSON yang diawali `arivo:<KUNCI>` diperlakukan sebagai teks layar dari Shortcut; balasannya kalimat biasa.
+- `Laporan.gs` tidak punya aksi API: `laporanBulanan` dijalankan pemicu tiap tanggal 1.
 - `push.upsert` menimpa baris ber-`id` sama. Wajib: `tanggal`, `jenis`, `akun`, `nominal` (bulat, bukan 0).
 - `push.remove` menandai kolom `dihapus`; baris tetap ada di sheet untuk dipulihkan.
 - Draf yang `sumber`-nya ikut di `upsert` otomatis berstatus `dicatat`.

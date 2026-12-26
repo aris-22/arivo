@@ -43,7 +43,9 @@ function doGet() { return json_({ ok: true, app: 'arivo' }); } // tidak memuat d
 
 function doPost(e) {
   let body;
-  try { body = JSON.parse(e.postData.contents); } catch (x) { return json_({ ok: false, error: 'format' }); }
+  const raw = String(e && e.postData && e.postData.contents || '');
+  if (/^\s*arivo:/.test(raw)) return fromPhone_(raw.trim());
+  try { body = JSON.parse(raw); } catch (x) { return json_({ ok: false, error: 'format' }); }
   const key = PropertiesService.getScriptProperties().getProperty('KUNCI');
   if (!key || body.key !== key) return json_({ ok: false, error: 'kunci salah' });
   const lock = LockService.getScriptLock();
@@ -59,11 +61,8 @@ function doPost(e) {
 
 const ACTIONS = {
   ping: () => ({}),
-  pull: () => ({
-    transaksi: transactions_(),
-    draf: drafts_(),
-    state: state_()
-  }),
+  // body: { known: { bulan: {'2026-12': sidik}, state, logos } } (opsional): yang sidiknya sama tidak dikirim ulang
+  pull: b => b.known ? pullChanged_(b.known) : ({ transaksi: transactions_(), draf: drafts_(), state: state_() }),
   // body: { upsert: [baris], remove: [id], state: {..} }
   push: b => {
     const rows = read_('transaksi'), byId = {};
@@ -81,7 +80,7 @@ const ACTIONS = {
     writeMany_('transaksi', rows, edited);
     append_('transaksi', add);
     close_((b.upsert || []).map(r => r.sumber).filter(Boolean), 'dicatat');
-    if (b.state) saveState_(b.state);
+    if (b.state) saveState_(b.keepLogos ? Object.assign({}, b.state, { logos: (state_() || {}).logos }) : b.state);
     return { saved: (b.upsert || []).length, removed: (b.remove || []).length };
   },
   // body: { rows: [draf] }  dipakai untuk menitipkan draf dari luar (mis. asisten)
@@ -105,6 +104,35 @@ function prices_(codes) {
   const out = {};
   sh.getRange(1, 2, list.length, 1).getValues().forEach((v, i) => { if (Number(v[0]) > 0) out[list[i]] = Number(v[0]); });
   return out;
+}
+
+const md5_ = s => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s, Utilities.Charset.UTF_8));
+// Sidik dihitung dari isi sheet, jadi suntingan langsung di sheet juga ketahuan
+function pullChanged_(known) {
+  const groups = {}, bulan = {}, had = known.bulan || {}, st = state_();
+  transactions_().forEach(r => { const m = /^\d{4}-\d{2}-/.test(r.tanggal) ? r.tanggal.slice(0, 7) : 'lain'; (groups[m] = groups[m] || []).push(r); });
+  Object.keys(groups).forEach(m => bulan[m] = md5_(JSON.stringify(groups[m])));
+  const send = Object.keys(groups).filter(m => m === 'lain' || had[m] !== bulan[m]);
+  const out = { transaksi: [].concat.apply([], send.map(m => groups[m])), bulan, draf: drafts_(), ada: !!st, sidik: {} };
+  if (!st) return out;
+  const logos = st.logos || {}; delete st.logos;
+  out.sidik = { state: md5_(JSON.stringify(st)), logos: md5_(JSON.stringify(logos)) };
+  if (known.state !== out.sidik.state) out.state = st;
+  if (known.logos !== out.sidik.logos) out.logos = logos;
+  return out;
+}
+// Kiriman Shortcut iPhone: baris pertama "arivo:<kunci>", sisanya teks layar. Balasannya kalimat untuk notifikasi.
+function fromPhone_(raw) {
+  const say = t => ContentService.createTextOutput(t).setMimeType(ContentService.MimeType.TEXT);
+  const m = raw.match(/^arivo:\s*(\S+)\s*([\s\S]*)$/), key = PropertiesService.getScriptProperties().getProperty('KUNCI');
+  if (!key || !m || m[1] !== key) return say('Kunci Arivo salah. Salin ulang dari Settings.');
+  if (!m[2]) return say('Arivo tersambung. Teks layarnya belum ikut terkirim.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const r = fromText_(m[2].slice(0, 8000), new Date());
+    return say(r.added ? r.added + ' draf baru di Arivo.' : r.found ? 'Sudah pernah masuk, tidak dibuat dua kali.' : 'Tidak ada transaksi yang dikenali di layar ini.');
+  } catch (x) { return say('Gagal: ' + (x && x.message || x)); } finally { lock.releaseLock(); }
 }
 
 function validate_(r) {
