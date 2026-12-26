@@ -212,10 +212,10 @@ window.DataIO = function (ctx) {
 
   // ---------- ekspor
   const safe = v => { let s = String(v === null || v === undefined ? '' : v); if (/^[=+\-@]/.test(s) && isNaN(Number(s))) s = "'" + s; return /[",;\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  function csv() {
+  function csv(rows) {
     const name = (list, id) => (list.find(x => x.id === id) || {}).name || '';
     const TYPE = { expense: 'Pengeluaran', income: 'Pemasukan', transfer: 'Transfer', save: 'Tabungan', adjust: 'Penyesuaian' };
-    const lines = [...db().transactions].sort((a, b) => a.date.localeCompare(b.date)).map(t => [t.date, TYPE[t.type], name(db().categories, t.category_id), name(db().accounts, t.account_id), name(db().accounts, t.to_account_id), t.vendor, t.note, (t.tags || []).join('|'), t.amount].map(safe).join(','));
+    const lines = [...(rows || db().transactions)].sort((a, b) => a.date.localeCompare(b.date)).map(t => [t.date, TYPE[t.type], name(db().categories, t.category_id), name(db().accounts, t.account_id), name(db().accounts, t.to_account_id), t.vendor, t.note, (t.tags || []).join('|'), t.amount].map(safe).join(','));
     return ['Tanggal,Jenis,Kategori,Akun,Ke akun,Deskripsi,Catatan,Tag,Nominal', ...lines].join('\r\n');
   }
   async function save(filename, text, type) {
@@ -227,11 +227,12 @@ window.DataIO = function (ctx) {
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = filename;
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       }
-      $('ioMsg').textContent = `Berkas ${filename} disiapkan.`;
-    } catch (e) { $('ioMsg').textContent = 'Unduhan dibatalkan atau tidak didukung di sini.'; }
+      $('ioMsg').textContent = `Berkas ${filename} disiapkan.`; return true;
+    } catch (e) { $('ioMsg').textContent = 'Unduhan dibatalkan atau tidak didukung di sini.'; return false; }
   }
   $('ioCsv').onclick = () => save(`arivo-${ctx.today()}.csv`, '\uFEFF' + csv(), 'text/csv');
   $('ioBackup').onclick = () => save(`arivo-cadangan-${ctx.today()}.json`, JSON.stringify(db()), 'application/json');
+  const exportRows = async rows => ctx.toast(await save(`arivo-transaksi-${ctx.today()}.csv`, '\uFEFF' + csv(rows), 'text/csv') ? `${rows.length} transaksi diekspor` : 'Ekspor tidak didukung di sini.');
 
   const open = on => { $('ioSheet').classList.toggle('hide', !on); if (on) { $('ioMsg').textContent = ''; $('ioStep').classList.add('hide'); $('ioRestore').classList.add('hide'); } };
   $('ioBtn').onclick = () => open(true);
@@ -243,5 +244,5 @@ window.DataIO = function (ctx) {
   $('ioAccount').onchange = preview; $('ioClear').onchange = preview;
   $('ioGo').onclick = run;
 
-  return { csv, parseCSV, parseXLSX, parseDate, parseNumber, interpret };
+  return { csv, parseCSV, parseXLSX, parseDate, parseNumber, interpret, exportRows, save };
 };

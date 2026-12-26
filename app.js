@@ -45,7 +45,7 @@
   const keepJson = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch (e) {} };
   const loadSync = () => loadJson('bukukas-sync');
   let changed = null;
-  let plan = null, ux = null, home = null, extra = null, back = 'home';
+  let plan = null, ux = null, home = null, extra = null, txPage = null, assets = null, io = null, back = 'home';
   let db = { accounts: [], categories: [], transactions: [], bills: [], budgets: [], goals: [] }, type = 'expense', editing = null, store;
 
   const seedRows = () => ({
@@ -201,11 +201,6 @@
       $('tags').value = (mine.includes(tag) ? mine.filter(x => x !== tag) : mine.concat(tag)).join(', '); tagPick();
     })));
   }
-  function tagFilter() {
-    const q = $('search').value.trim().toLowerCase();
-    $('tagFilter').replaceChildren(...allTags().map(tag => chip('#' + tag, q === '#' + tag, () => { $('search').value = q === '#' + tag ? '' : '#' + tag; render(); })));
-  }
-
   function reset() {
     $('tags').value = '';
     editing = null; $('vendor').value = $('amount').value = $('note').value = $('fee').value = '';
@@ -248,17 +243,14 @@
   function render() {
     const bal = Ledger.balances(db.accounts, db.transactions);
     $('total').textContent = rp(Object.values(bal).reduce((a, b) => a + b, 0));
-    $('balances').replaceChildren(...db.accounts.map(a => {
-      const c = el('div', 'card'), head = el('div', 'accHead'); head.append(Brand.badge(a.name, true), el('div', 'mute', a.name)); c.append(head, el('div', 'big', rp(bal[a.id]))); return c;
+    $('balances').replaceChildren(...[...db.accounts].sort((a, b) => bal[b.id] - bal[a.id]).map(a => {
+      const c = el('button', 'card acc'); c.type = 'button'; c.onclick = () => openHistory({ account: a.id, range: 'all' });
+      const head = el('div', 'accHead'); head.append(Brand.badge(a.name, true), el('div', 'mute', a.name)); c.append(head, el('div', 'big', rp(bal[a.id]))); return c;
     }));
-    const m = $('month').value || thisPeriod(), txs = db.transactions.map(t => ({ ...t, period: Ledger.periodOf(t.date, cut()) })), s = Ledger.monthSummary(txs, m);
-    $('range').textContent = rangeText(m);
-    $('sumIn').textContent = rp(s.income); $('sumOut').textContent = rp(s.expense);
-    const rows = plan.search(db.transactions.filter(t => Ledger.periodOf(t.date, cut()) === m).sort((a, b) => b.date.localeCompare(a.date)));
-    $('list').replaceChildren(...(rows.length ? rows.map(txRow) : [el('p', 'mute', $('search').value || $('searchType').value ? 'Tidak ada yang cocok.' : 'Belum ada transaksi di periode ini.')]));
     plan.renderReminders();
-    tagFilter();
     home.render();
+    txPage.render();
+    assets.render();
     ux.count($('total'), 'total');
     if (hasFinku) $('testData').textContent = db.transactions.some(t => t.demo) ? 'Hapus data uji Finku' : '🧪 Isi catatan demo dengan data Finku';
     $('vendors').replaceChildren(...[...new Set(history().map(t => t.vendor).filter(Boolean))].map(v => new Option(v)));
@@ -331,16 +323,80 @@
 
   const hasFinku = !!window.FINKU;
   let useSample = false; // bila ada salinan Finku, laporan demo langsung memakainya
+  let lastReport = null; // data yang sedang tampil, dipakai juga untuk PDF
+  // Rentang laporan: periode gajian/kalender, atau rentang bebas. Rentang bebas diberi kunci bulan semu
+  // supaya hitungan periode yang sama (termasuk pembanding) tetap bisa dipakai.
+  const R_RANGES = [['period', 'Periode'], ['7', '7 hari'], ['30', '30 hari'], ['90', '3 bulan'], ['180', '6 bulan'], ['year', 'Tahun ini'], ['all', 'Semua'], ['custom', 'Pilih tanggal']];
+  let rRange = 'period', detailAll = false;
+  const fullDay = d => new Date(d + 'T00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  function reportWindow(data) {
+    if (rRange === 'period') {
+      const m = $('rMonth').value, prevM = Ledger.shiftMonth(m, -1), now = Ledger.periodRange(m, cut()), prev = Ledger.periodRange(prevM, cut());
+      return { custom: false, m, prevM, ...now, prevStart: prev.start, prevEnd: prev.end };
+    }
+    let start, end = today();
+    if (rRange === 'custom') {
+      const def = Ledger.periodRange(thisPeriod(), cut());
+      start = $('rFrom').value || def.start; end = $('rTo').value || today();
+      if (start > end) [start, end] = [end, start];
+    } else if (rRange === 'year') start = end.slice(0, 4) + '-01-01';
+    else if (rRange === 'all') start = data.transactions.reduce((a, t) => t.date < a ? t.date : a, end);
+    else start = Ledger.addDays(end, 1 - Number(rRange));
+    const prevEnd = Ledger.addDays(start, -1);
+    return { custom: true, m: '9999-02', prevM: '9999-01', start, end, prevStart: Ledger.addDays(prevEnd, -Ledger.daysBetween(start, end)), prevEnd };
+  }
+  $('rChips').replaceChildren(...R_RANGES.map(([v, name]) => {
+    const b = el('button', '', name); b.type = 'button'; b.dataset.v = v;
+    b.onclick = () => {
+      if (v === 'custom' && rRange !== 'custom') { const w = reportWindow(lastReport ? lastReport.data : db); $('rFrom').value = w.start; $('rTo').value = w.end > today() ? today() : w.end; }
+      rRange = v; renderReport();
+    };
+    return b;
+  }));
+  $('rFrom').onchange = $('rTo').onchange = () => renderReport();
+
+  // Landscape: bagi bagian laporan ke dua kolom supaya tingginya seimbang (tidak ada pojok kosong)
+  const sections = [...$('report').children].flatMap(col => [...col.querySelectorAll(':scope>h2')].map(h => {
+    const box = el('div', 'sec'); h.before(box); box.append(h);
+    while (box.nextSibling && box.nextSibling.nodeName !== 'H2') box.append(box.nextSibling);
+    return box;
+  }));
+  const FIXED = sections.filter(s => s.querySelector('#movers, #donut')); // tetap di kolom kanan
+  function balanceReport() {
+    const [left, right] = $('report').children, free = sections.filter(s => !FIXED.includes(s));
+    const place = mask => {
+      sections.forEach(s => { const i = free.indexOf(s); (i >= 0 && mask >> i & 1 ? left : right).append(s); });
+    };
+    const original = () => sections.forEach(s => (['#tips', '#flow', '#calendar', '#weekdays', '#legCur'].some(q => s.querySelector(q)) ? left : right).append(s));
+    original();
+    if ($('report').classList.contains('hide') || getComputedStyle($('report')).display !== 'grid') return;
+    const height = s => s.classList.contains('hide') ? 0 : s.getBoundingClientRect().height;
+    const h = free.map(height), base = left.getBoundingClientRect().height - free.reduce((a, s, i) => a + (s.parentElement === left ? h[i] : 0), 0);
+    const other = right.getBoundingClientRect().height - free.reduce((a, s, i) => a + (s.parentElement === right ? h[i] : 0), 0);
+    let best = 0, gap = Infinity;
+    for (let mask = 0; mask < 1 << free.length; mask++) {
+      let l = base, r = other;
+      h.forEach((v, i) => mask >> i & 1 ? l += v : r += v);
+      if (Math.abs(l - r) < gap) { gap = Math.abs(l - r); best = mask; }
+    }
+    place(best);
+  }
+  addEventListener('resize', () => requestAnimationFrame(balanceReport));
+
   function renderReport() {
-    const m = $('rMonth').value, prevM = Ledger.shiftMonth(m, -1);
     const data = !useSample ? db : hasFinku ? Charts.finku(db) : Charts.sample(db, today().slice(0, 7));
-    const txs = data.transactions.map(t => ({ ...t, period: Ledger.periodOf(t.date, cut()) }));
-    $('range').textContent = rangeText($('month').value || thisPeriod());
-    $('rRange').textContent = rangeText(m);
+    const win = reportWindow(data), { m, prevM, custom } = win;
+    const all = data.transactions.map(t => ({ ...t, period: Ledger.periodOf(t.date, cut()) }));
+    const txs = !custom ? all : all.map(t => ({ ...t, period: t.date >= win.start && t.date <= win.end ? m : t.date >= win.prevStart && t.date <= win.prevEnd ? prevM : t.period }));
+    const rangeFor = x => x === m ? { start: win.start, end: win.end } : x === prevM ? { start: win.prevStart, end: win.prevEnd } : Ledger.periodRange(x, cut());
+    [...$('rChips').children].forEach(b => { b.classList.toggle('on', b.dataset.v === rRange); b.setAttribute('aria-pressed', b.dataset.v === rRange); });
+    $('rCustom').classList.toggle('hide', rRange !== 'custom');
+    $('rMonth').parentElement.classList.toggle('hide', custom); $('cycle').classList.toggle('hide', custom);
+    $('rRange').textContent = custom ? `${fullDay(win.start)} – ${fullDay(win.end)} · ${Ledger.daysBetween(win.start, win.end) + 1} hari` : rangeText(m);
     $('cycle').children[0].textContent = `Gajian (tgl ${payday})`;
     [...$('cycle').children].forEach(x => x.classList.toggle('on', (x.dataset.v === 'pay') === byPayday));
     const s = Ledger.monthSummary(txs, m), p = Ledger.monthSummary(txs, prevM), net = s.income - s.expense;
-    const short = x => monthName(x, { month: 'short' });
+    const short = x => custom ? (x === prevM ? 'sebelumnya' : 'rentang ini') : monthName(x, { month: 'short' });
     $('sampleBtn').textContent = useSample ? 'Kembali ke data saya' : hasFinku ? 'Lihat data Finku (Okt–Des)' : 'Lihat dengan data contoh';
     $('sampleNote').textContent = hasFinku ? 'DATA FINKU 30 Sep – 26 Des 2026, tanpa transfer dan penyesuaian saldo. Hanya untuk pembanding.' : 'DATA CONTOH, bukan transaksi Anda. Tidak disimpan.';
     $('sampleBtn').classList.toggle('hide', !useSample && (db.transactions.some(t => t.demo) || (!hasFinku && db.transactions.length >= 20)));
@@ -350,7 +406,7 @@
       const c = el('div'), d = el('div', 'mute'); d.append(badge(Ledger.change(now, prev), goodUp), prev ? ` vs ${short(prevM)}` : '');
       c.append(el('div', 'mute', label), el('div', cls, rp(now)), d); return c;
     };
-    const hero = stat('Pengeluaran ' + monthName(m), s.expense, p.expense, false, 'hero');
+    const hero = stat(custom ? 'Pengeluaran di rentang ini' : 'Pengeluaran ' + monthName(m), s.expense, p.expense, false, 'hero');
     const pair = el('div', 'grid split');
     const savedNow = txs.filter(t => t.type === 'save' && t.period === m).reduce((x, t) => x + t.amount, 0);
     pair.append(stat('Pemasukan', s.income, p.income, true, 'big'), stat('Selisih', net, p.income - p.expense, true, 'big' + (net < 0 ? ' out' : '')));
@@ -363,7 +419,7 @@
 
     // Akumulasi harian
     const running = month => {
-      const { start, end } = Ledger.periodRange(month, cut());
+      const { start, end } = rangeFor(month);
       const mine = txs.filter(t => t.type === 'expense' && t.period === month);
       if (!mine.length) return [];
       const lastTx = mine.reduce((x, t) => t.date > x ? t.date : x, start);
@@ -374,15 +430,17 @@
         return sum += mine.filter(t => t.date === d).reduce((x, t) => x + t.amount, 0);
       });
     };
-    const range = Ledger.periodRange(m, cut()), dayLabel = i => dmy(Ledger.addDays(range.start, i));
+    const range = rangeFor(m), dayLabel = i => dmy(Ledger.addDays(range.start, i));
     Charts.cumulative($('daily'), $('dailyRead'), running(m), running(prevM), Ledger.daysBetween(range.start, range.end) + 1, [short(m), short(prevM)], rp, dayLabel);
     $('legPrev').textContent = short(prevM); $('legCur').textContent = short(m);
 
-    const { start, end } = Ledger.periodRange(m, cut());
+    const { start, end } = rangeFor(m);
     Charts.calendar($('calendar'), $('calRead'), Array.from({ length: Ledger.daysBetween(start, end) + 1 }, (_, i) => {
       const date = Ledger.addDays(start, i), mine = txs.filter(t => t.type === 'expense' && t.date === date);
       return { date, label: dmy(date), count: mine.length, total: mine.reduce((x, t) => x + t.amount, 0), future: date > today() };
     }), rp);
+    const long = Ledger.daysBetween(win.start, win.end) > 92; // kalender hanya untuk rentang pendek
+    const calCard = $('calendar').parentElement; calCard.classList.toggle('hide', long); calCard.previousElementSibling.classList.toggle('hide', long); calCard.parentElement.classList.toggle('hide', long);
     const cat = id => data.categories.find(c => c.id === id) || {};
     // "Rutin" = tanpa sewa dan dana darurat, supaya rata-rata harian tidak melonjak karena pos sekali sebulan
     const routine = t => t.type === 'expense' && !['Rent', 'Emergency Fund'].includes(cat(t.category_id).name);
@@ -395,7 +453,7 @@
     // Jatah harian sama dengan Beranda: dari anggaran total bila ada, hari ini ikut dihitung
     const cap = data.budgets && !useSample && data.budgets.find(b => b.scope === 'total');
     const room = (cap ? cap.amount : s.income) - s.expense, daysLeft = left + 1;
-    if (left > 0 && elapsed) {
+    if (!custom && left > 0 && elapsed) {
       const rest = room;
       tiles.push(tile('🔮', 'Perkiraan akhir', rp(Math.round((s.expense + avg * left) / 1000) * 1000), `${left} hari lagi`),
         tile(rest > 0 ? '🟢' : '⚠️', 'Aman per hari', rp(Math.max(0, Math.floor(rest / daysLeft / 1000) * 1000)), rest > 0 ? (cap ? 'dari sisa anggaran' : 'sampai gajian') : `pengeluaran melebihi ${cap ? 'anggaran' : 'pemasukan'}`, rest <= 0));
@@ -411,7 +469,7 @@
     Charts.weekdays($('weekdays'), $('wdRead'), sums.map((v, i) => counts[i] ? v / counts[i] : 0), rp);
 
     // Bandingkan dengan jumlah hari yang sama di periode lalu agar adil
-    const prevStart = Ledger.periodRange(prevM, cut()).start, prevUntil = Ledger.addDays(prevStart, Math.max(elapsed, 1) - 1);
+    const prevStart = rangeFor(prevM).start, prevUntil = Ledger.addDays(prevStart, Math.max(elapsed, 1) - 1);
     const byGroup = (month, until) => txs.filter(t => t.type === 'expense' && t.period === month && (!until || t.date <= until))
       .reduce((o, t) => { const g = cat(t.category_id).grp || 'Others'; o[g] = (o[g] || 0) + t.amount; return o; }, {});
     const nowG = byGroup(m), prevG = byGroup(prevM, left > 0 ? prevUntil : null);
@@ -419,8 +477,8 @@
       .map(name => ({ name, icon: Charts.icon(name, name), delta: (nowG[name] || 0) - (prevG[name] || 0) }))
       .filter(r => r.delta).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 6) : [];
     Charts.movers($('movers'), moves, rp);
-    $('moversNote').textContent = !moves.length ? 'Belum ada data periode lalu untuk dibandingkan.'
-      : left > 0 ? `Dibanding ${elapsed} hari pertama periode ${monthName(prevM, { month: 'long' })}` : `Dibanding periode ${monthName(prevM, { month: 'long' })}`;
+    $('moversNote').textContent = !Object.keys(prevG).length ? 'Belum ada data periode lalu untuk dibandingkan.' : !moves.length ? 'Sama dengan periode lalu.'
+      : left > 0 ? `Dibanding ${elapsed} hari pertama periode ${monthName(prevM, { month: 'long' })}` : custom ? `Dibanding ${length} hari sebelumnya` : `Dibanding periode ${monthName(prevM, { month: 'long' })}`;
     // Rekomendasi berbasis aturan (bukan AI), paling mendesak dulu
     const tips = [], margin = s.income - s.expense, ongoing = left > 0;
     const round = v => rp(Math.round(v / 1000) * 1000);
@@ -454,7 +512,7 @@
     [...$('kind').children].forEach(x => x.classList.toggle('on', x.dataset.v === rKind));
 
     $('insight').textContent = b.rows.length
-      ? `${rKind === 'expense' ? 'Pengeluaran' : 'Pemasukan'} terbesar: ${b.rows[0].key}, ${rp(b.rows[0].amount)} (${Math.round(b.rows[0].share * 100)}%).` + (net < 0 ? ' Pengeluaran bulan ini melebihi pemasukan.' : '')
+      ? `${rKind === 'expense' ? 'Pengeluaran' : 'Pemasukan'} terbesar: ${b.rows[0].key}, ${rp(b.rows[0].amount)} (${Math.round(b.rows[0].share * 100)}%).` + (net < 0 ? ' Pengeluaran periode ini melebihi pemasukan.' : '')
       : 'Belum ada transaksi di periode ini.';
 
     // 5 irisan teratas berwarna, sisanya digabung abu-abu
@@ -462,9 +520,27 @@
     const slices = b.rows.slice(0, 5).map((r, i) => ({ share: r.share, color: color(i), label: `${r.key} ${rp(r.amount)}`, name: r.key, value: 'Rp' + Charts.short(r.amount) }));
     const rest = b.rows.slice(5).reduce((x, r) => x + r.share, 0);
     if (rest) slices.push({ share: rest, color: 'var(--other)', label: 'Sisanya', name: 'Sisanya', value: 'Rp' + Charts.short(Math.round(rest * b.total)) });
-    Charts.donut($('donut'), slices, 'Rp' + Charts.short(b.total));
+    $('sliceBox').replaceChildren();
+    const pickSlice = i => { // ketuk irisan: tampilkan transaksinya tepat di bawah grafik
+      if (i === null) return $('sliceBox').replaceChildren();
+      const keys = i < 5 ? [b.rows[i].key] : b.rows.slice(5).map(r => r.key);
+      const mine = txs.filter(t => t.type === rKind && t.period === m && keys.includes(keyOf(t))).sort((x, y) => y.date.localeCompare(x.date));
+      const card = el('div', 'card'), head = el('div', 'line');
+      head.append(el('b', '', i < 5 ? b.rows[i].key : 'Sisanya'), el('b', 'num', rp(mine.reduce((x, t) => x + t.amount, 0))));
+      card.append(head, el('div', 'mute', `${mine.length} transaksi`), ...mine.map(t => {
+        const line = el('div', 'row'), left = el('div');
+        left.append(el('div', '', t.vendor || cat(t.category_id).name || '-'), el('div', 'mute', `${dmy(t.date)} · ${cat(t.category_id).name || ''} · ${(data.accounts.find(a => a.id === t.account_id) || {}).name || ''}`));
+        line.append(left, el('div', 'num', rp(t.amount)));
+        if (!useSample) line.onclick = () => edit(db.transactions.find(x => x.id === t.id)); else line.style.cursor = 'default';
+        return line;
+      }));
+      $('sliceBox').replaceChildren(card); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+    Charts.donut($('donut'), slices, 'Rp' + Charts.short(b.total), pickSlice);
+    lastReport = { ...win, data, txs, all, trendM: custom ? Ledger.periodOf(win.end > today() ? today() : win.end, cut()) : m, sample: useSample };
 
-    $('detail').replaceChildren(...b.rows.map((r, i) => {
+    // Ringkas: 5 kelompok teratas, sisanya dibuka lewat tombol
+    $('detail').replaceChildren(...b.rows.slice(0, detailAll ? undefined : 5).map((r, i) => {
       const d = document.createElement('details'), sum = document.createElement('summary'), top = el('div', 'line'), track = el('div', 'track'), fill = el('i');
       const name = el('div', 'who'), tile = el('span', 'tile', rBy === 'account' ? '💳' : rBy === 'vendor' ? '🏪' : Charts.icon(r.key, r.key));
       tile.style.setProperty('--tint', color(i)); name.append(tile, r.key);
@@ -477,6 +553,13 @@
       return d;
     }));
 
+    if (b.rows.length > 5) {
+      const more = el('button', '', detailAll ? 'Ringkas lagi' : `Tampilkan semua (${b.rows.length})`); more.id = 'detailMore'; more.type = 'button';
+      more.onclick = () => { detailAll = !detailAll; renderReport(); };
+      $('detail').append(more);
+    }
+
+    requestAnimationFrame(balanceReport);
     const big = txs.filter(t => t.type === rKind && t.period === m).sort((x, y) => y.amount - x.amount).slice(0, 5);
     $('biggest').replaceChildren(...(big.length ? big.map((t, i) => {
       const line = el('div', 'row'), who = el('div', 'who'), c = cat(t.category_id), left = el('div');
@@ -484,34 +567,43 @@
       who.append(el('span', 'tile', Charts.icon(c.name, c.grp)), left); line.append(who, el('div', 'num', rp(t.amount))); return line;
     }) : [el('p', 'mute', '-')]));
 
-    const months = [5, 4, 3, 2, 1, 0].map(n => Ledger.shiftMonth(m, -n));
-    Charts.trend($('trend'), months.map(x => ({ m: x, ...Ledger.monthSummary(txs, x) })), m, short, x => { $('rMonth').value = x; renderReport(); }, rp);
-    $('trendRead').textContent = `${monthName(m)}: masuk ${rp(s.income)}, keluar ${rp(s.expense)}`;
+    const last = lastReport.trendM, t6 = Ledger.monthSummary(all, last);
+    const months = [5, 4, 3, 2, 1, 0].map(n => Ledger.shiftMonth(last, -n));
+    Charts.trend($('trend'), months.map(x => ({ m: x, ...Ledger.monthSummary(all, x) })), last, x => monthName(x, { month: 'short' }), x => { rRange = 'period'; $('rMonth').value = x; renderReport(); }, rp);
+    $('trendRead').textContent = `${monthName(last)}: masuk ${rp(t6.income)}, keluar ${rp(t6.expense)}`;
   }
 
   function show(v) {
     if (v === 'add' && view !== 'add') back = view || 'home';
     if (v !== 'add' && view === 'add' && editing) reset();
     view = v;
-    if (v !== 'add') [...$('nav').children].forEach(x => x.classList.toggle('on', x.dataset.v === (v === 'history' ? 'home' : v)));
+    if (v !== 'add') [...$('nav').children].forEach(x => x.classList.toggle('on', x.dataset.v === v));
     $('nav').classList.remove('hide');
     $('app').classList.toggle('hide', v !== 'add'); document.body.classList.toggle('modal', v === 'add');
     if (v === 'add') { if (ux) ux.fab(); return void ($('app').querySelector('.formPanel').scrollTop = 0); }
-    for (const [id, name] of [['home', 'home'], ['history', 'history'], ['bills', 'bills'], ['budget', 'budget'], ['report', 'report']]) $(id).classList.toggle('hide', v !== name);
+    for (const [id, name] of [['home', 'home'], ['history', 'history'], ['bills', 'bills'], ['budget', 'budget'], ['report', 'report'], ['assets', 'assets'], ['settings', 'settings']]) $(id).classList.toggle('hide', v !== name);
     if (v === 'budget') { plan.fillScopes(); plan.resetGoal(); plan.renderBudgets(); plan.renderGoals(); $('ruleMsg').textContent = ''; extra.setupRule(plan.renderBudgets); }
-    if (v === 'report') renderReport();
+    if (v === 'report') { $('pdfMsg').textContent = ''; renderReport(); }
     if (v === 'bills') { resetBill(); renderBills(); }
-    if ((v === 'home' || v === 'history') && $('month').value) render();
+    if (['home', 'history', 'assets', 'settings'].includes(v) && home) { if (v === 'assets') assets.close(); if (v === 'settings') $('payday').value = payday; render(); }
     if (ux) ux.fab();
+    fitDock();
+    if (v === 'home' && home) home.fit();
+    if (v === 'assets' && assets) assets.auto();
     if (!returning) scrollTo(0, 0);
   }
+  // Tinggi dock dipakai beranda dan toast
+  const fitDock = () => document.documentElement.style.setProperty('--dock', $('dock').offsetHeight + 6 + 'px');
+  addEventListener('resize', fitDock);
   let returning = false; // menutup form tidak menggulung halaman di belakangnya
   const leaveForm = () => { if (view !== 'add') return; returning = true; show(back === 'add' ? 'home' : back); returning = false; };
   const closeForm = () => { if (editing) reset(); $('msg').textContent = ''; leaveForm(); };
   $('formClose').onclick = closeForm;
   $('app').onclick = ev => { if (ev.target === $('app')) closeForm(); };
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && view === 'add') closeForm(); });
-  $('nav').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.v); };
+  const openHistory = preset => { txPage.open(preset); show('history'); };
+  $('settingsBtn').onclick = $('accManage').onclick = () => show('settings');
+  $('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v === 'history') txPage.open({}); show(b.dataset.v); };
   $('by').onclick = e => { if (e.target.dataset.v) { rBy = e.target.dataset.v; renderReport(); } };
   $('kind').onclick = e => { if (e.target.dataset.v) { rKind = e.target.dataset.v; renderReport(); } };
   $('rMonth').onchange = () => { if (!$('rMonth').value) $('rMonth').value = thisPeriod(); renderReport(); };
@@ -543,12 +635,12 @@
     if (!e.target.dataset.v) return;
     byPayday = e.target.dataset.v === 'pay';
     try { localStorage.setItem('bukukas-calendar', byPayday ? '0' : '1'); } catch (x) {}
-    $('rMonth').value = $('month').value = thisPeriod(); renderReport();
+    $('rMonth').value = thisPeriod(); renderReport();
   };
   $('payday').onchange = () => {
     payday = Math.min(31, Math.max(1, Math.round(Number($('payday').value)) || 30));
     try { localStorage.setItem('bukukas-payday', payday); } catch (x) {}
-    $('rMonth').value = $('month').value = thisPeriod(); renderBills();
+    $('rMonth').value = thisPeriod(); renderBills(); render();
   };
   $('billCancel').onclick = resetBill;
   $('billDel').onclick = async () => {
@@ -644,9 +736,9 @@
       $('logoMsg').textContent = (done.length ? `Terpasang: ${done.join(', ')}.` : 'Belum ada yang terpasang.') + (missed.length ? ` Tidak cocok: ${missed.join(', ')}.` : '');
       render();
     };
-    DataIO({ $, el, rp, opt, today, local: true, db: () => db, store: () => store, clearDemo: () => toggleDemo(),
+    io = DataIO({ $, el, rp, opt, today, local: true, db: () => db, store: () => store, clearDemo: () => toggleDemo(),
       toast: (text, undo) => ux.toast(text, async () => { await undo(); }),
-      changed: newest => { if (newest) $('month').value = Ledger.periodOf(newest, cut()); opt($('account'), db.accounts); opt($('to'), db.accounts); reset(); plan.fillScopes(); plan.renderGoals(); render(); },
+      changed: () => { opt($('account'), db.accounts); opt($('to'), db.accounts); reset(); plan.fillScopes(); plan.renderGoals(); render(); },
       restore: data => { db = data; store.persist(); location.reload(); } });
     // Draf screenshot ditandai di tombol +, dan pemilih ditutup saat lembar draf terbuka
     const watch = () => {
@@ -656,7 +748,18 @@
     [$('draftOpen'), $('draftSheet')].forEach(n => new MutationObserver(watch).observe(n, { attributes: true, attributeFilter: ['class'] }));
     setTimeout(watch);
     Shell({ $, pick: kind => { show('add'); reset(); setType(kind); } });
-    home = Home({ $, el, rp, today, cut, db: () => db, show, row: txRow, count: (n, k) => ux.count(n, k) });
+    txPage = TxPage({ $, el, rp, today, cut, db: () => db, row: txRow, exportCsv: rows => io.exportRows(rows) });
+    assets = Assets({ $, el, rp, today, cut, db: () => db, store: () => store, refresh: () => render(), openAccount: id => openHistory({ account: id, range: 'all' }),
+      // Harga saham diambil lewat Apps Script (GOOGLEFINANCE), hanya bila sudah tersambung
+      stockPrices: async codes => { if (!loadSync()) return null; const r = await call('prices', { codes }); if (!r.ok) throw new Error(r.error); return r.harga; } });
+    const report = Report({ rp, today, cut, db: () => db, data: () => lastReport, save: (name, blob) => io.save(name, blob, 'application/pdf') });
+    $('pdfBtn').onclick = async () => {
+      $('pdfBtn').disabled = true; $('pdfMsg').textContent = 'Menyusun laporan…';
+      try { $('pdfMsg').textContent = await report.make() ? 'Laporan PDF disiapkan.' : 'Unduhan dibatalkan atau tidak didukung di sini.'; }
+      catch (e) { $('pdfMsg').textContent = 'Gagal membuat PDF: ' + e.message; }
+      $('pdfBtn').disabled = false;
+    };
+    home = Home({ $, el, rp, today, cut, db: () => db, show, openHistory, row: txRow, count: (n, k) => ux.count(n, k) });
     Manage({ $, db: () => db, store: () => store, changed: () => {
       opt($('account'), db.accounts); opt($('to'), db.accounts); $('to').selectedIndex = Math.min(1, db.accounts.length - 1);
       reset(); resetBill(); plan.fillScopes(); plan.renderGoals(); render();
@@ -673,7 +776,7 @@
       if (!amount) { show('add'); reset(); setType('expense'); $('vendor').value = name; $('category').value = category.id; $('account').value = card().id; return void $('amount').focus(); }
       const row = { id: crypto.randomUUID(), date: today(), type: 'expense', account_id: card().id, to_account_id: null, category_id: category.id, vendor: name, note: 'e-Money', amount };
       try { await store.save(row); } catch (e) { return void ux.toast('Gagal menyimpan: ' + e.message); }
-      $('month').value = Ledger.periodOf(row.date, cut()); render();
+      render();
       ux.toast(`${name} ${rp(amount)} tercatat`, async () => { await store.remove(row.id); render(); });
     };
     const quickPay = () => {
@@ -746,13 +849,13 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
     setTimeout(syncNow, 300);
     const discard = sources => { if (sources.length && loadSync()) call('rejectDrafts', { sumber: sources }).catch(e => note('Gagal membuang draf di server: ' + e.message)); };
-    importer = Importer({ $, el, ensureCard, discard, db: () => db, store: () => store, history, refresh: date => { if (date) $('month').value = Ledger.periodOf(date, cut()); render(); } });
+    importer = Importer({ $, el, ensureCard, discard, db: () => db, store: () => store, history, refresh: () => render() });
     $('login').classList.add('hide'); $('rMonth').value = thisPeriod(); show('home');
     $('types').replaceChildren(...Object.entries(TYPES).map(([t, label]) => {
       const b = el('button', '', label); b.type = 'button'; b.dataset.t = t; b.onclick = () => setType(t); return b;
     }));
     opt($('account'), db.accounts); opt($('to'), db.accounts); $('to').selectedIndex = 1; plan.renderGoals();
-    $('month').value = thisPeriod(); reset(); resetBill(); render();
+    reset(); resetBill(); render();
   }
 
   // Vendor yang pernah dipakai mengisi kategori otomatis
@@ -762,7 +865,6 @@
     const last = history().filter(t => t.type === type && (t.vendor || '').toLowerCase() === v).sort((a, b) => a.date.localeCompare(b.date)).pop();
     if (last) { $('category').value = last.category_id; plan.hint(); }
   };
-  $('month').onchange = render;
   $('amount').oninput = () => { suggest(); plan.hint(); };
   $('tags').oninput = tagPick;
   $('cancel').onclick = () => { reset(); $('msg').textContent = ''; leaveForm(); };
@@ -809,7 +911,7 @@
         await store.save({ date: t.date, type: 'expense', account_id: t.account_id, to_account_id: null, amount: fee, category_id: feeCat.id, vendor: 'Biaya transfer', note: '' });
       }
       const added = db.transactions.filter(x => !had.has(x.id)).map(x => x.id);
-      $('month').value = Ledger.periodOf(t.date, cut()); reset(); render(); leaveForm();
+      reset(); render(); leaveForm();
       ux.toast(`${before ? 'Perubahan disimpan' : 'Tersimpan'} · ${rp(Math.abs(t.amount))}`,
         before ? () => store.save(before) : async () => { for (const id of added) await store.remove(id); }); }
     catch (e) { $('msg').textContent = 'Gagal menyimpan: ' + e.message; }
@@ -818,7 +920,7 @@
 
   const root = document.documentElement;
   const isDark = () => root.dataset.theme === 'dark';
-  const themeLabel = () => { Icons.label($('theme'), isDark() ? 'sun' : 'moon'); $('theme').setAttribute('aria-label', isDark() ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'); };
+  const themeLabel = () => { Icons.label($('theme'), isDark() ? 'sun' : 'moon', isDark() ? 'Pakai tema terang' : 'Pakai tema gelap'); $('theme').setAttribute('aria-label', isDark() ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'); };
   $('theme').onclick = () => {
     root.dataset.theme = isDark() ? 'light' : 'dark';
     try { localStorage.setItem('bukukas-theme', root.dataset.theme); } catch (e) {}

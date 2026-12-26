@@ -34,7 +34,7 @@
     if (r.merchant) t.merchant = r.merchant;
     return t;
   }
-  const stateOf = db => ({ accounts: db.accounts, categories: db.categories, bills: db.bills || [], budgets: db.budgets || [], goals: db.goals || [], removed: db.removed || [] });
+  const stateOf = db => ({ accounts: db.accounts, categories: db.categories, bills: db.bills || [], budgets: db.budgets || [], goals: db.goals || [], removed: db.removed || [], ...(db.assets ? { assets: db.assets } : {}) });
   const canon = row => hash(COLS.map(c => String(row[c] === undefined || row[c] === null ? '' : row[c])));
 
   // db: data aplikasi, snap: keadaan saat sinkron terakhir, call(action, body) -> Promise

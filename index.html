@@ -39,7 +39,7 @@ svg .area{fill:var(--c2);opacity:.12}svg .pt{fill:var(--c2);stroke:var(--card);s
 :root{color-scheme:light}
 :root[data-theme=dark]{--bg:#061428;--card:#0b2344;--ink:#eef4fb;--mute:#93a7c4;--line:#1d3a61;--acc:#00c08a;--navy:#fff;--bad:#ff8a80;--c1:#3987e5;--c2:#d95926;--c3:#199e70;--c4:#c98500;--c5:#d55181;--other:#6f7873;color-scheme:dark}
 .brand{display:flex;align-items:center;gap:8px;letter-spacing:1px}.brand svg{width:34px;height:26px;fill:var(--brand)}.brand .navy{fill:var(--navy)}
-header{display:flex;justify-content:space-between;align-items:center;gap:10px}#theme,#privacy{width:auto;margin:0;padding:6px 12px;font-size:13px}.headBtns{display:flex;gap:6px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}#theme{width:auto;margin:0;padding:6px 12px;font-size:13px}.headBtns{display:flex;gap:6px}
 .cols>div{min-width:0}
 @media(orientation:landscape) and (min-width:640px){
 main{max-width:1040px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
@@ -89,8 +89,7 @@ a.btn{display:block;text-align:center;margin-top:8px;padding:10px;border-radius:
 .under.again{left:0;background:var(--acc)}.under.del{right:0;background:var(--bad)}.swipe[data-side=again] .again,.swipe[data-side=del] .del{visibility:visible;opacity:.65}.swipe.armed .under{opacity:1}
 #toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:30;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--bg);white-space:nowrap;transform:translate(-50%,200%);opacity:0;visibility:hidden;transition:.25s}
 #toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}#toast button{width:auto;margin:0;padding:2px 4px;border:0;background:none;color:inherit;font-weight:700;text-decoration:underline}
-#fab{position:fixed;right:18px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:15;width:58px;height:58px;margin:0;padding:0;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:30px;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.25)}#fab.hide{display:none}
-@media(prefers-reduced-motion:no-preference){button:active,.row:active{filter:brightness(.94)}button:active{transform:scale(.97)}#fab:active{transform:scale(.92)}
+@media(prefers-reduced-motion:no-preference){button:active,.row:active{filter:brightness(.94)}button:active{transform:scale(.97)}
 .cols>div{animation:rise .3s ease both}.cols>div+div{animation-delay:.06s}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
 .track i,.meter i{animation:grow .6s ease both}@keyframes grow{from{width:0}}}
 .tabs.five{grid-template-columns:repeat(4,1fr);display:grid;gap:6px}.tabs.five button{padding-left:2px;padding-right:2px;font-size:13px;min-width:0}.tabs.five.hide{display:none}
@@ -109,12 +108,8 @@ button>.ic+*,button>.ic{margin-right:6px}#privacy .ic,#theme .ic{margin:0}
 #span{margin-top:14px}.spanNav{display:grid;grid-template-columns:44px 1fr 44px;gap:6px;align-items:center;margin:8px 0;text-align:center;font-weight:600;font-size:14px}.spanNav button:disabled{opacity:.35}
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.trio .num{font-weight:600;font-size:clamp(12px,3.6vw,16px)}
 .spark{display:flex;align-items:flex-end;gap:2px;height:84px;margin-top:10px}.spark button{flex:1;min-width:0;height:100%;padding:0;margin:0;border:0;border-radius:0;background:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch}.spark i{display:block;border-radius:4px 4px 0 0;background:var(--c2);opacity:.75}.spark button.on i{opacity:1;outline:2px solid var(--ink)}.spark span{font-size:11px;color:var(--mute)}
-#nav.tabs.five{position:fixed;left:0;right:0;bottom:0;z-index:14;max-width:none;margin:0;gap:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
 #nav button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;font-size:11px;padding:6px 2px;color:var(--mute);min-width:0}#nav button .ic{width:22px;height:22px}#nav button>*{margin:0}#nav button>span{margin:0}#nav button.on{color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
 main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
-#fab{bottom:calc(78px + env(safe-area-inset-bottom))}#toast{bottom:calc(146px + env(safe-area-inset-bottom))}#toast.on{transform:translate(-50%,0)}
-@media(min-width:900px){body{padding-left:96px}#nav.tabs.five{top:0;right:auto;width:96px;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:8px;border-top:0;border-right:1px solid var(--line)}#nav.tabs.five.hide{display:none}
-main{padding-bottom:40px}#fab,#toast{bottom:24px}#toast{left:calc(50% + 48px)}}
 .picks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.picks button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:6px;padding:16px;--t:var(--acc);background:color-mix(in srgb,var(--t) 12%,var(--card));border-color:color-mix(in srgb,var(--t) 35%,var(--card))}
 .picks button .ic{width:28px;height:28px;color:var(--t)}.picks [data-pick=expense]{--t:#ff6b81}.picks [data-pick=save]{--t:#37b7ff}.picks [data-pick=transfer]{--t:#8c8cff}
 #chooser{align-items:center;padding:16px}#chooser .card{width:100%;max-width:440px;background:var(--bg)}
@@ -134,17 +129,83 @@ body.modal{overflow:hidden}
 #quick{flex-wrap:nowrap}#quick button{flex:1 1 0;min-width:0;padding-left:0;padding-right:0}#quick button:last-child{flex:0 0 40px}
 #types{gap:4px}#types button{min-width:0;padding-left:0;padding-right:0}@media(max-width:420px){#types button{font-size:12px}}
 #quickPay .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 2px}#quickPay button{padding:10px 4px}#quickPay b,#quickPay span{display:block}#quickPay span{font-size:12px}
+.tabs.five{grid-template-columns:repeat(6,minmax(0,1fr))}
+#settingsBtn{width:auto;margin:0;padding:6px 12px}#settingsBtn .ic{margin:0;width:18px;height:18px}
+.dayHead{display:flex;justify-content:space-between;gap:8px;padding:14px 0 2px;font-size:13px;font-weight:600;color:var(--mute)}
+.duo.hide,.spanNav.hide{display:none}#settings #theme .ic{margin-right:6px}.swipe .row{background:var(--card);padding-left:10px;padding-right:10px}
+#accountCard .trio{margin-top:10px}#periodSlot{height:0}#txNav{margin:8px 0 0}
+button.acc{text-align:left;width:100%}button.assetRow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;margin-bottom:8px}
+.assetRow>.who{flex:1}.assetRow .right{text-align:right;white-space:nowrap}.small{font-size:12px}
+#allocList .line{padding:4px 0;font-size:14px}#assetAdd{margin:0}
+body.modal #toast,body:has(.sheet:not(.hide)) #toast{top:calc(8px + env(safe-area-inset-top));bottom:auto}
+/* Dock bawah: semua tombol utama */
+#dock{position:fixed;left:8px;right:8px;bottom:calc(6px + env(safe-area-inset-bottom));z-index:14;max-width:520px;margin:0 auto;padding:6px;border-radius:24px;border:1px solid var(--edge);background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+#actions{display:grid;grid-template-columns:52px 1fr 52px;gap:6px;margin-bottom:4px}
+#actions button{margin:0;width:100%;height:40px;padding:0;border-radius:14px;display:flex;align-items:center;justify-content:center}
+#actions .ic{margin:0;width:20px;height:20px}
+#fab{position:relative;border:0;background:var(--acc);color:#fff;font-weight:700;font-size:15px}#fab.hide{display:flex!important;visibility:hidden}
+:root[data-theme=dark] #fab{color:#04162e}
+#nav.tabs.five{margin:0;gap:2px;padding:0}#nav button{border-radius:14px;padding:5px 2px}
+main{padding:10px 14px calc(var(--dock,124px) + 14px)}
+#toast{bottom:calc(var(--dock,124px) + 14px + env(safe-area-inset-bottom))}#toast.on{transform:translate(-50%,0)}
+header h1{margin:0;font-size:17px}header .brand svg{width:28px;height:22px}
+/* Beranda satu layar */
+#home:not(.hide){display:flex;flex-direction:column;gap:8px;margin-top:8px;height:calc(100vh - var(--dock,124px) - 62px - env(safe-area-inset-bottom));height:calc(100dvh - var(--dock,124px) - 62px - env(safe-area-inset-bottom));min-height:430px}
+#home>*{flex:none;margin:0}#home .card{margin:0}
+#reminders:empty{display:none}#reminders .flag{margin:0;padding:4px 8px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#reminders .flag+.flag{display:none}
+#homeAssets{padding:10px 12px}#homeAssets .hero{font-size:28px;line-height:1.15}#homeAssets .stats{margin-top:6px}#homeAssets .stat{padding:5px 8px;margin:0;gap:0}
+#homeHero{padding:8px 12px;display:grid;grid-template-columns:1fr auto;column-gap:8px;align-items:baseline}#homeHero>*{grid-column:1/-1;margin:0}#homeHero>:first-child{grid-column:1}#homeHero>.big{grid-column:2;font-size:17px}#homeHero .meter{height:6px;margin:5px 0 4px}#homeHero>:nth-child(3){font-size:12px}#homeHero>:nth-child(5){display:none}
+#accStrip{display:flex;gap:6px;align-items:stretch}#balances{display:flex;gap:6px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
+#balances .acc{flex:none;width:auto;min-width:104px;padding:6px 10px;margin:0}#balances .big{font-size:14px}#balances .accHead .tile{width:18px;height:18px;font-size:9px;border-radius:5px}#balances .mute{font-size:12px}
+#accManage{width:auto;margin:0;flex:none}
+#homeTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}#homeTabs button{padding:6px 0;font-size:12px;margin:0}
+#home #homePanel{flex:1;min-height:0;overflow:hidden;padding:8px 10px}
+#homePanel h2{margin:0;font-size:14px}#homePanel .headRow{margin-bottom:2px}#homePanel .card{border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:6px 0}
+#homePanel .row{padding:6px 0}#homePanel .swipe .row{background:var(--card)}#homePanel p{margin:6px 0}#homePanel .tip{padding:5px 0;font-size:13px}
+#homePanel [data-pane=chart]{display:flex;flex-direction:column;height:100%}#homePanel [data-pane=chart].hide{display:none}
+#span button{padding:4px}#homePanel .spanNav{margin:4px 0;grid-template-columns:36px 1fr 36px}#homePanel .spanNav button{padding:2px;margin:0}
+#homeRange{flex:1;min-height:0;display:flex;flex-direction:column}#homeRange .spark{flex:1;height:auto;min-height:24px;margin-top:6px}#homeRange>.mute:last-child{display:none}#homeRange>.mute{font-size:11px}
+@media(min-width:700px){#dock{max-width:840px;display:flex;align-items:center;gap:10px}#actions{margin:0;grid-template-columns:44px 176px 44px}#nav.tabs.five{flex:1;min-width:0}}
+#homeSide.hide{display:none}#homeSide [data-pane=chart]{display:flex;flex-direction:column;height:100%}#homeSide #span button{padding:4px}#homeSide .spanNav{margin:4px 0;grid-template-columns:36px 1fr 36px}#homeSide .spanNav button{padding:2px;margin:0}
+@media(orientation:landscape) and (min-width:900px){#home:not(.hide){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(0,1fr);gap:8px 16px;height:calc(100dvh - var(--dock,80px) - 62px - env(safe-area-inset-bottom))}#home>#reminders{grid-column:1/-1;grid-row:1}#home>#homeAssets{grid-column:1;grid-row:2}#home>#homeHero{grid-column:1;grid-row:3}#home>#accStrip{grid-column:1;grid-row:4;min-width:0}#home>#homeSide{grid-column:1;grid-row:5;min-height:0;overflow:hidden;padding:8px 10px}#home>#homeTabs{grid-column:2;grid-row:2;align-self:start;grid-template-columns:repeat(4,minmax(0,1fr))}#home>#homePanel{grid-column:2;grid-row:2/6;margin-top:40px}}
+/* Latar: aurora halus */
+body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(85% 42% at 0% 0%,rgba(0,214,150,.55),transparent 70%),radial-gradient(80% 40% at 100% 20%,rgba(45,140,255,.52),transparent 70%),radial-gradient(75% 36% at 0% 52%,rgba(124,92,255,.36),transparent 70%),radial-gradient(85% 40% at 100% 74%,rgba(0,190,210,.40),transparent 70%),radial-gradient(100% 42% at 30% 104%,rgba(0,214,150,.45),transparent 70%)}
+:root[data-theme=light] body::before{opacity:.6}
+:is(#home,#history,#assets,#bills,#budget,#report,#settings) .card:not(.heroCard){background:color-mix(in srgb,var(--card) 66%,transparent)}
+:is(#home,#assets,#report) .heroCard{background:linear-gradient(165deg,rgba(14,52,86,.74),rgba(10,33,63,.66))}
+:root[data-theme=light] :is(#home,#assets,#report) .heroCard{background:linear-gradient(165deg,rgba(14,44,77,.9),rgba(10,33,63,.86))}
+/* Menu bawah: liquid glass 50% */
+#dock{background:linear-gradient(160deg,color-mix(in srgb,#fff 10%,transparent),transparent 45%),color-mix(in srgb,var(--card) 50%,transparent);-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);border-color:color-mix(in srgb,var(--ink) 16%,transparent);box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 28%,transparent),0 8px 24px rgba(0,0,0,.18)}
+#dock #actions button{background:color-mix(in srgb,var(--card) 50%,transparent);border:1px solid color-mix(in srgb,var(--ink) 16%,transparent);box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 25%,transparent)}
+#dock #actions #fab{background:color-mix(in srgb,var(--acc) 50%,transparent);color:var(--ink);border-color:color-mix(in srgb,var(--acc) 70%,transparent)}
+/* Kaca halus */
+:root{--glass:rgba(255,255,255,.72);--edge:rgba(7,29,59,.09)}
+:root[data-theme=dark]{--glass:rgba(255,255,255,.055);--edge:rgba(255,255,255,.08)}
+button,a.btn{background:var(--glass);border-color:var(--edge);box-shadow:none}
+button.on{background:color-mix(in srgb,var(--acc) 14%,transparent);border-color:color-mix(in srgb,var(--acc) 35%,transparent)}
+button.pri{background:var(--acc);border-color:transparent}
+.card{border-color:color-mix(in srgb,var(--line) 55%,transparent);box-shadow:none}
+.heroCard{background:linear-gradient(165deg,#0e2c4d,#0a213f);border-color:transparent}
+.stat{background:rgba(255,255,255,.06);border-color:transparent}
+.day,.wd,.spark button,#toast button,#nav button{box-shadow:none}.wd,.spark button,#toast button,#nav button:not(.on){background:none}
+#nav button{border:0}#nav button.on{color:var(--acc);background:color-mix(in srgb,var(--acc) 13%,transparent)}
+.check.hide{display:none}#detailMore{margin:8px 0 0}.sec{min-width:0}.month.hide,#cycle.hide{display:none}#assetPick button{text-align:left}
+@media(max-height:760px) and (orientation:portrait){#homeAssets{padding:8px 10px}#homeAssets .hero{font-size:24px}#homeAssets .stat>.mute:last-child{display:none}#homeHero{padding:6px 10px}#homeHero>:nth-child(3){display:none}#homeTabs button{padding:4px 0}#homeRange .spark{margin-top:2px}}
+#sliceBox .card{margin:8px 0}#sliceBox .row{padding:8px 0}
 </style></head><body><main>
-<header><h1 class="brand"><svg viewBox="24 40 346 264" aria-hidden="true"><path d="M28 300 L150 92 Q178 44 224 44 Q257 44 278 78 L322 154 L267 185 L230 121 Q222 108 208 108 Q195 108 187 123 L85 300 Z" fill="#00A878"/> <path d="M238 119 L282 196 L336 300 L264 300 L218 218 L188 166 Z" class="navy"/> <path d="M28 300 Q92 223 158 195 Q219 169 294 135 L279 117 L365 87 L350 178 L333 158 Q250 211 180 238 Q111 264 85 300 Z" fill="#00A878"/> <rect x="150" y="260" width="24" height="40" rx="2" fill="#00A878"/> <rect x="185" y="240" width="24" height="60" rx="2" fill="#00A878"/> <rect x="220" y="216" width="24" height="84" rx="2" fill="#00A878"/></svg>ARIVO</h1><div class="headBtns"><button type="button" id="privacy"></button><button type="button" id="theme"></button></div></header><div class="mute" id="mode"></div>
+<header><h1 class="brand"><svg viewBox="24 40 346 264" aria-hidden="true"><path d="M28 300 L150 92 Q178 44 224 44 Q257 44 278 78 L322 154 L267 185 L230 121 Q222 108 208 108 Q195 108 187 123 L85 300 Z" fill="#00A878"/> <path d="M238 119 L282 196 L336 300 L264 300 L218 218 L188 166 Z" class="navy"/> <path d="M28 300 Q92 223 158 195 Q219 169 294 135 L279 117 L365 87 L350 178 L333 158 Q250 211 180 238 Q111 264 85 300 Z" fill="#00A878"/> <rect x="150" y="260" width="24" height="40" rx="2" fill="#00A878"/> <rect x="185" y="240" width="24" height="60" rx="2" fill="#00A878"/> <rect x="220" y="216" width="24" height="84" rx="2" fill="#00A878"/></svg>ARIVO</h1></header>
 
 <form id="login" class="card hide">
 <label>Email<input id="email" type="email" autocomplete="username" required></label>
 <label>Password<input id="pass" type="password" autocomplete="current-password" required></label>
 <button class="pri">Masuk</button></form>
 
-<nav class="tabs five hide" id="nav"><button type="button" data-v="home">Home</button><button type="button" data-v="bills">Bills</button><button type="button" data-v="budget">Budget</button><button type="button" data-v="report">Reports</button></nav>
+
 
 <div id="report" class="hide cols"><div>
+<button type="button" id="pdfBtn" class="pri" style="margin:8px 0 0">⬇ Unduh laporan PDF</button><div id="pdfMsg" class="mute" role="status"></div>
+<div id="rChips" class="tagChips" style="margin-top:8px"></div>
+<div id="rCustom" class="duo hide"><label>Dari<input id="rFrom" type="date"></label><label>Sampai<input id="rTo" type="date"></label></div>
 <div class="month"><button type="button" id="prev" aria-label="Bulan sebelumnya">‹</button><input id="rMonth" type="month"><button type="button" id="next" aria-label="Bulan berikutnya">›</button></div>
 <div class="tabs two" id="cycle" style="margin:6px 0 2px"><button type="button" data-v="pay">Gajian</button><button type="button" data-v="cal">Kalender</button></div>
 <div class="mute" id="rRange" style="text-align:center;margin-bottom:8px"></div>
@@ -162,7 +223,7 @@ body.modal{overflow:hidden}
 <h2>Breakdown</h2>
 <div class="tabs three" id="by"><button type="button" data-v="category">Kategori</button><button type="button" data-v="account">Akun</button><button type="button" data-v="vendor">Vendor</button></div>
 <div class="tabs two" id="kind" style="margin:6px 0"><button type="button" data-v="expense">Pengeluaran</button><button type="button" data-v="income">Pemasukan</button></div>
-<div class="card"><div id="donut"></div><p class="mute" id="insight"></p><div id="detail"></div></div>
+<div class="card"><div id="donut"></div><div id="sliceBox"></div><p class="mute" id="insight"></p><div id="detail"></div></div>
 <h2>6-Month Trend</h2><div class="card"><div class="legend"><span><i class="k" style="background:var(--c1)"></i>Pemasukan</span><span><i class="k" style="background:var(--c2)"></i>Pengeluaran</span></div><div id="trend"></div><div class="mute" id="trendRead"></div></div>
 <h2>Top Transactions</h2><div id="biggest"></div>
 </div></div>
@@ -186,7 +247,7 @@ body.modal{overflow:hidden}
 <button type="button" id="billDel" class="hide" style="margin-top:8px;color:var(--bad)">Hapus tagihan</button>
 <button type="button" id="billCancel" class="hide" style="margin-top:8px">Batal</button>
 </form><div id="billMsg" class="out"></div>
-<label>Tanggal gajian<input id="payday" type="number" min="1" max="31" inputmode="numeric"></label>
+
 </div></div>
 
 <div id="budget" class="hide cols"><div>
@@ -209,46 +270,26 @@ body.modal{overflow:hidden}
 <label>Sudah terkumpul sebelumnya (Rp)<input id="goalOpening" inputmode="numeric" autocomplete="off" placeholder="0"></label>
 <label>Tenggat (opsional)<input id="goalDeadline" type="date"></label>
 <button class="pri">Simpan target</button><button type="button" id="goalCancel" class="hide" style="margin-top:8px">Batal</button><div id="goalMsg" class="out"></div></form>
-<h2>Reminders</h2><a id="dailyCal" class="btn" target="_blank" rel="noopener">📅 Ingatkan catat tiap 21.45 (Google Calendar)</a>
+
 </div></div>
 
-<div id="home" class="hide cols"><div>
+<div id="home" class="hide">
 <div id="reminders"></div>
-<div id="homeAssets" class="card heroCard" style="margin-top:8px"></div>
+<div id="homeAssets" class="card heroCard"></div>
 <div id="homeHero" class="card"></div>
-<div class="tabs three" id="span"><button type="button" data-v="day">Hari</button><button type="button" data-v="week">Minggu</button><button type="button" data-v="month">Bulan</button></div>
+<div id="accStrip"><span id="total" class="hide"></span><div class="grid" id="balances"></div><button type="button" id="accManage" class="mini">Kelola</button></div>
+<div id="homeSide" class="card hide"></div>
+<div id="homeTabs" role="tablist"><button type="button" data-p="chart">Grafik</button><button type="button" data-p="recent">Terakhir</button><button type="button" data-p="bills">Tagihan</button><button type="button" data-p="top">Top</button><button type="button" data-p="tips">Insight</button></div>
+<div id="homePanel" class="card">
+<div data-pane="chart"><div class="tabs three" id="span"><button type="button" data-v="day">Hari</button><button type="button" data-v="week">Minggu</button><button type="button" data-v="month">Bulan</button></div>
 <div class="spanNav"><button type="button" id="spanPrev" aria-label="Sebelumnya">‹</button><div id="spanTitle"></div><button type="button" id="spanNext" aria-label="Berikutnya">›</button></div>
-<div id="homeRange" class="card"></div>
-<div id="homeTips"></div>
-<h2>Accounts <span id="total" class="hide"></span></h2><div class="grid" id="balances"></div>
-<button type="button" id="showAcc" style="margin-top:8px">+ Tambah akun</button>
-<form id="accForm" class="card hide" style="margin-top:8px">
-<label>Nama akun<input id="accName" maxlength="30" required autocomplete="off"></label>
-<label>Saldo awal (Rp)<input id="accOpening" inputmode="numeric" placeholder="0" autocomplete="off"></label>
-<button class="pri">Simpan akun</button><button type="button" id="accCancel" style="margin-top:8px">Batal</button>
-<div id="accMsg" class="out"></div></form>
-
-<button type="button" id="manageBtn" style="margin-top:8px">⚙️ Kelola akun &amp; kategori</button>
-<div id="manageBox" class="card hide" style="margin-top:8px">
-<label>Yang dikelola<select id="mKind"><option value="account">Akun</option><option value="category">Kategori</option></select></label>
-<label>Pilih<select id="mItem"></select></label>
-<div class="mute" id="mInfo"></div>
-<label>Nama<input id="mName" maxlength="40" autocomplete="off"></label>
-<button type="button" id="mRename">Simpan nama</button>
-<label id="mTargetWrap">Kalau dihapus, pindahkan catatan ke<select id="mTarget"></select></label>
-<button type="button" id="mDelete" style="margin-top:8px">Hapus</button>
-<div id="mMsg" class="near" role="status"></div></div>
-<button type="button" id="logoBtn" style="margin-top:8px">Pasang logo bank / merchant</button>
-<div id="logoBox" class="card hide" style="margin-top:8px"><div class="mute">Pilih nama, lalu pilih gambar logo dari galeri Anda. Tersimpan hanya di perangkat ini.</div><label>Bank atau merchant<select id="logoName"></select></label><button type="button" id="logoPick">Pilih gambar untuk nama ini</button><button type="button" id="logoMany" class="pri">Pasang banyak logo sekaligus</button><div class="mute">Beri nama file sesuai bank atau merchant, misalnya btn.png, gopay.png, indomaret.jpg.</div><input id="logoFiles" type="file" accept="image/*" multiple class="hide" aria-label="Banyak gambar logo"><button type="button" id="logoDrop" style="margin-top:8px">Pakai inisial lagi</button><input id="logoFile" type="file" accept="image/*" class="hide" aria-label="Gambar logo"><div id="logoMsg" class="mute" role="status"></div></div>
-</div><div>
-<div id="homeBills"></div>
-<div id="homeTop"></div>
-<div class="headRow"><h2>Recent Transactions</h2><button type="button" id="seeAll" class="mini">Lihat semua</button></div>
-<div id="recent"></div>
-<button type="button" id="ioBtn" style="margin-top:8px">Impor &amp; ekspor data</button>
-<button type="button" id="syncBtn" style="margin-top:8px">Sinkron Google Sheets &amp; email bank</button>
-<button type="button" id="testData" class="hide" style="margin-top:8px">🧪 Isi catatan demo dengan data Finku</button>
-</div></div>
+<div id="homeRange"></div></div>
+<div data-pane="recent" class="hide"><div class="headRow"><h2>Recent Transactions</h2><button type="button" id="seeAll" class="mini">Lihat semua</button></div><div id="recent"></div></div>
+<div data-pane="bills" class="hide"><div id="homeBills"></div></div>
+<div data-pane="top" class="hide"><div id="homeTop"></div></div>
+<div data-pane="tips" class="hide"><div id="homeTips"></div></div>
+</div>
+</div>
 
 <div id="app" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="formTitle"><div class="formPanel">
 <div class="headRow"><h2 id="formTitle">New Transaction</h2><button type="button" id="formClose" class="mini" aria-label="Tutup">✕</button></div>
@@ -275,18 +316,80 @@ body.modal{overflow:hidden}
 </div></div>
 
 <div id="history" class="hide solo">
-<button type="button" id="backHome" class="mini" style="margin-top:8px">‹ Home</button>
 <h2>Transactions</h2>
-<div class="searchRow"><input id="search" type="search" placeholder="Cari vendor, kategori, nominal" aria-label="Cari transaksi"><select id="searchType" aria-label="Jenis"><option value="">Semua</option><option value="expense">Keluar</option><option value="income">Masuk</option><option value="transfer">Transfer</option><option value="save">Tabungan</option></select></div><div class="mute" id="searchInfo"></div>
-<div id="tagFilter" class="tagChips"></div>
-<input id="month" type="month"><div class="mute" id="range"></div>
-<div class="grid" style="margin-top:8px"><div class="card"><div class="mute">Pemasukan</div><div class="big in" id="sumIn"></div></div>
-<div class="card"><div class="mute">Pengeluaran</div><div class="big out" id="sumOut"></div></div></div>
+<div id="accountCard" class="card hide" style="margin-bottom:8px"></div>
+<input id="search" type="search" placeholder="Cari vendor, catatan, kategori, nominal" aria-label="Cari transaksi">
+<div id="rangeChips" class="tagChips" style="margin-top:8px"></div>
+<div id="txNav" class="spanNav"><button type="button" id="txPrev" aria-label="Periode sebelumnya">‹</button><div id="periodSlot"></div><button type="button" id="txNext" aria-label="Periode berikutnya">›</button></div>
+<div class="mute" id="range" style="text-align:center"></div>
+<div id="customRange" class="duo hide"><label>Dari<input id="fFrom" type="date"></label><label>Sampai<input id="fTo" type="date"></label></div>
+<div class="pair"><button type="button" id="filterBtn" aria-expanded="false">Filter</button><button type="button" id="txCsv">Ekspor CSV</button></div>
+<div id="filterBox" class="card hide" style="margin-top:8px">
+<label>Jenis<select id="searchType"><option value="">Semua jenis</option><option value="expense">Keluar</option><option value="income">Masuk</option><option value="transfer">Transfer</option><option value="save">Tabungan</option><option value="adjust">Penyesuaian</option></select></label>
+<label>Akun<select id="fAccount"></select></label>
+<label>Kategori<select id="fCategory"></select></label>
+<label>Tag<select id="fTag"></select></label>
+<div class="duo"><label>Nominal minimal<input id="fMin" inputmode="numeric" autocomplete="off"></label><label>Nominal maksimal<input id="fMax" inputmode="numeric" autocomplete="off"></label></div>
+<label>Urutkan<select id="fSort"><option value="new">Terbaru</option><option value="old">Terlama</option><option value="big">Nominal terbesar</option><option value="small">Nominal terkecil</option></select></label>
+<button type="button" id="fReset" style="margin-top:8px">Atur ulang semua</button></div>
+<div id="activeChips" class="tagChips"></div>
+<div class="card trio" style="margin-top:8px"><div><div class="mute">Pemasukan</div><div class="num in" id="sumIn"></div></div><div><div class="mute">Pengeluaran</div><div class="num out" id="sumOut"></div></div><div><div class="mute">Selisih</div><div class="num" id="sumNet"></div></div></div>
+<div class="mute" id="searchInfo" style="margin-top:8px"></div>
 <div class="mute" style="font-size:12px">Geser baris ke kiri untuk hapus, ke kanan untuk catat lagi.</div>
 <div id="list"></div>
 </div>
+<div id="assets" class="hide cols"><div>
+<div id="netWorth" class="card heroCard" style="margin-top:8px"></div>
+<div id="allocWrap" class="card" style="margin-top:10px"><div id="allocDonut"></div><div id="allocList"></div></div>
+</div><div>
+<div class="headRow"><h2>Investments</h2><button type="button" id="priceBtn" class="mini">↻ Perbarui harga</button></div><div id="priceMsg" class="mute" role="status"></div><div id="assetList"></div>
+<button type="button" id="assetAdd" class="pri">+ Tambah aset</button>
+<form id="assetForm" class="card hide"><b id="assetTitle">Add Asset</b>
+<label>Jenis<select id="assetType"></select></label>
+<label>Nama atau kode<input id="assetName" maxlength="40" autocomplete="off" placeholder="BBCA, Antam, BTC"></label>
+<div id="assetPick" class="tagChips"></div>
+<label><span id="assetQtyLabel">Jumlah</span><input id="assetQty" inputmode="decimal" autocomplete="off"></label>
+<label><span id="assetBuyLabel">Harga beli rata-rata (Rp)</span><input id="assetBuy" inputmode="decimal" autocomplete="off"></label>
+<label>Harga sekarang (Rp)<input id="assetPrice" inputmode="decimal" autocomplete="off" placeholder="Kosongkan bila sama dengan harga beli"></label>
+<label class="check" id="assetAutoWrap"><input type="checkbox" id="assetAuto" checked> Ikuti harga pasar otomatis</label>
+<div class="mute" style="font-size:12px" id="assetAutoHint"></div>
+<div class="mute" style="font-size:12px">Aset tidak mengurangi saldo akun, jadi catat uang keluarnya sebagai transaksi.</div>
+<button class="pri">Simpan aset</button><button type="button" id="assetDel" class="hide" style="margin-top:8px;color:var(--bad)">Hapus aset</button><button type="button" id="assetCancel" style="margin-top:8px">Batal</button>
+<div id="assetMsg" class="out"></div></form>
+<h2>Account Balances</h2><div id="assetAccounts"></div>
+</div></div>
+<div id="settings" class="hide cols"><div>
+<h2>Appearance</h2><div class="card"><button type="button" id="theme"></button></div>
+<h2>Pay Period</h2><div class="card"><label>Tanggal gajian<input id="payday" type="number" min="1" max="31" inputmode="numeric"></label></div>
+<h2>Accounts &amp; Categories</h2><button type="button" id="showAcc" style="margin-top:8px">+ Tambah akun</button>
+<form id="accForm" class="card hide" style="margin-top:8px">
+<label>Nama akun<input id="accName" maxlength="30" required autocomplete="off"></label>
+<label>Saldo awal (Rp)<input id="accOpening" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+<button class="pri">Simpan akun</button><button type="button" id="accCancel" style="margin-top:8px">Batal</button>
+<div id="accMsg" class="out"></div></form>
+
+<button type="button" id="manageBtn" style="margin-top:8px">⚙️ Kelola akun &amp; kategori</button>
+<div id="manageBox" class="card hide" style="margin-top:8px">
+<label>Yang dikelola<select id="mKind"><option value="account">Akun</option><option value="category">Kategori</option></select></label>
+<label>Pilih<select id="mItem"></select></label>
+<div class="mute" id="mInfo"></div>
+<label>Nama<input id="mName" maxlength="40" autocomplete="off"></label>
+<button type="button" id="mRename">Simpan nama</button>
+<label id="mTargetWrap">Kalau dihapus, pindahkan catatan ke<select id="mTarget"></select></label>
+<button type="button" id="mDelete" style="margin-top:8px">Hapus</button>
+<div id="mMsg" class="near" role="status"></div></div>
+<button type="button" id="logoBtn" style="margin-top:8px">Pasang logo bank / merchant</button>
+<div id="logoBox" class="card hide" style="margin-top:8px"><div class="mute">Pilih nama, lalu pilih gambar logo dari galeri Anda. Tersimpan hanya di perangkat ini.</div><label>Bank atau merchant<select id="logoName"></select></label><button type="button" id="logoPick">Pilih gambar untuk nama ini</button><button type="button" id="logoMany" class="pri">Pasang banyak logo sekaligus</button><div class="mute">Beri nama file sesuai bank atau merchant, misalnya btn.png, gopay.png, indomaret.jpg.</div><input id="logoFiles" type="file" accept="image/*" multiple class="hide" aria-label="Banyak gambar logo"><button type="button" id="logoDrop" style="margin-top:8px">Pakai inisial lagi</button><input id="logoFile" type="file" accept="image/*" class="hide" aria-label="Gambar logo"><div id="logoMsg" class="mute" role="status"></div></div>
+</div><div>
+<h2>Data &amp; Sync</h2><div class="mute" id="mode"></div><button type="button" id="ioBtn" style="margin-top:8px">Impor &amp; ekspor data</button>
+<button type="button" id="syncBtn" style="margin-top:8px">Sinkron Google Sheets &amp; email bank</button>
+<button type="button" id="testData" class="hide" style="margin-top:8px">🧪 Isi catatan demo dengan data Finku</button>
+
+<h2>Reminders</h2><a id="dailyCal" class="btn" target="_blank" rel="noopener">📅 Ingatkan catat tiap 21.45 (Google Calendar)</a>
+</div></div>
 </main>
-<button type="button" id="fab" class="hide" aria-label="Catat transaksi">+</button>
+<div id="dock"><div id="actions"><button type="button" id="privacy"></button><button type="button" id="fab" class="hide" aria-label="Catat transaksi">+ Catat Transaksi</button><button type="button" id="settingsBtn" aria-label="Pengaturan"></button></div>
+<nav class="tabs five hide" id="nav"><button type="button" data-v="home">Home</button><button type="button" data-v="history">History</button><button type="button" data-v="assets">Assets</button><button type="button" data-v="bills">Bills</button><button type="button" data-v="budget">Budget</button><button type="button" data-v="report">Reports</button></nav></div>
 <div id="toast" role="status"></div>
 <div id="syncSheet" class="sheet hide" role="dialog" aria-modal="true" aria-labelledby="syncTitle"><div class="formPanel">
 <div class="headRow"><h2 id="syncTitle">Google Sheets Sync</h2><button type="button" id="syncClose" class="mini" aria-label="Tutup">✕</button></div>
@@ -339,6 +442,10 @@ body.modal{overflow:hidden}
 <script src="manage.js"></script>
 <script src="ux.js"></script>
 <script src="home.js"></script>
+<script src="history.js"></script>
+<script src="prices.js"></script>
+<script src="assets.js"></script>
+<script src="report.js"></script>
 <script src="insights.js"></script>
 <script src="shell.js"></script>
 <script src="brand.js"></script>

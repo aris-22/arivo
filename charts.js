@@ -15,20 +15,25 @@
     svg('text', { x: 0, y: y(max * f) + 3, class: 'ax' }, s).textContent = short(max * f);
   });
 
-  function donut(box, slices, total) { // slices: [{share, color, label}]
+  function donut(box, slices, total, pick) { // slices: [{share, color, label}]; pick(i | null) saat irisan diketuk
     box.replaceChildren();
     const s = svg('svg', { viewBox: '0 0 200 200', width: 200, height: 200, role: 'img', 'aria-label': 'Porsi per kelompok' }, box);
-    const r = 80, c = 2 * Math.PI * r; let at = 0, head, mid;
+    const r = 80; let at = 0, head, mid;
     if (!slices.length) svg('circle', { cx: 100, cy: 100, r, fill: 'none', stroke: 'var(--line)', 'stroke-width': 26 }, s);
-    slices.forEach(x => {
-      const len = Math.max(x.share * c - (slices.length > 1 ? 2 : 0), 1);
-      const arc = svg('circle', { cx: 100, cy: 100, r, fill: 'none', stroke: x.color, 'stroke-width': 26, 'stroke-dasharray': `${len} ${c - len}`, 'stroke-dashoffset': -at * c, transform: 'rotate(-90 100 100)' }, s);
-      svg('title', {}, arc).textContent = x.label; at += x.share;
-      arc.setAttribute('class', 'arc'); arc.onclick = () => {
+    // Tiap irisan adalah busur sendiri, supaya area ketuknya pas
+    const xy = f => `${(100 + r * Math.sin(f * 2 * Math.PI)).toFixed(3)} ${(100 - r * Math.cos(f * 2 * Math.PI)).toFixed(3)}`;
+    slices.forEach((x, i) => {
+      const end = at + x.share, gap = slices.length > 1 ? Math.min(.002, x.share / 4) : 0;
+      const from = at + gap, to = Math.min(end - gap, at + .9999), half = (from + to) / 2;
+      const d = `M${xy(from)}A${r} ${r} 0 0 1 ${xy(half)}A${r} ${r} 0 0 1 ${xy(to)}`;
+      const arc = svg('path', { d, fill: 'none', stroke: x.color, 'stroke-width': 26, class: 'arc' }, s);
+      svg('title', {}, arc).textContent = x.label; at = end;
+      arc.onclick = () => {
         const on = arc.classList.contains('on');
         s.querySelectorAll('.arc').forEach(a => { a.classList.remove('on'); a.style.opacity = on ? 1 : .35; });
         if (!on) { arc.classList.add('on'); arc.style.opacity = 1; }
         head.textContent = on ? 'Total' : x.name; mid.textContent = on ? total : x.value;
+        if (pick) pick(on ? null : i);
       };
     });
     head = svg('text', { x: 100, y: 92, class: 'ax', 'text-anchor': 'middle' }, s); head.textContent = 'Total';

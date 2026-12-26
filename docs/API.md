@@ -42,3 +42,15 @@ Tambahkan baris di `transaksi` (sudah final) atau `draf` (perlu dicek). `id` bol
 ```
 | (id) | 2026-01-15 | expense | Cash | | Food & Beverage | Lunch | | 25000 |
 ```
+
+## prices
+
+`{ "action": "prices", "key": "…", "codes": ["BBCA"] }` → `{ "ok": true, "harga": { "BBCA": 9800 } }`
+
+Harga saham IDX dari GOOGLEFINANCE (tertunda beberapa menit), memakai tab bantu `harga`. Perlu deploy ulang Apps Script versi baru.
+
+## addText
+
+`{ "action": "addText", "key": "…", "text": "teks hasil baca screenshot" }` → `{ "ok": true, "found": 1, "added": 1 }`
+
+Mengenali kalimat notifikasi transaksi (kirim, bayar, terima) dan membuat draf. Teks tidak disimpan. Cara pasang di iPhone: [notifikasi.md](notifikasi.md). Perlu deploy ulang Apps Script versi baru.

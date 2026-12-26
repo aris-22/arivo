@@ -86,8 +86,25 @@ const ACTIONS = {
   // body: { rows: [draf] }  dipakai untuk menitipkan draf dari luar (mis. asisten)
   addDrafts: b => ({ added: addDrafts_(b.rows || []) }),
   rejectDrafts: b => { close_(b.sumber || [], 'ditolak'); return {}; },
-  scanEmail: () => ({ added: scan_() })
+  scanEmail: () => ({ added: scan_() }),
+  // body: { text: 'teks hasil baca screenshot notifikasi' }  dikirim Shortcut iPhone; teksnya tidak disimpan
+  addText: b => fromText_(String(b.text || '').slice(0, 8000), new Date()),
+  // body: { codes: ['BBCA'] }  harga saham IDX dari GOOGLEFINANCE (tertunda beberapa menit)
+  prices: b => ({ harga: prices_(b.codes || []) })
 };
+
+function prices_(codes) {
+  const list = Array.from(new Set(codes.map(c => String(c).toUpperCase()).filter(c => /^[A-Z0-9]{4}$/.test(c)))).slice(0, 50);
+  if (!list.length) return {};
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('harga') || ss.insertSheet('harga');
+  sh.clearContents();
+  sh.getRange(1, 1, list.length, 1).setValues(list.map(c => [c]));
+  sh.getRange(1, 2, list.length, 1).setFormulas(list.map(c => ['=IFERROR(GOOGLEFINANCE("IDX:' + c + '"),"")']));
+  SpreadsheetApp.flush();
+  const out = {};
+  sh.getRange(1, 2, list.length, 1).getValues().forEach((v, i) => { if (Number(v[0]) > 0) out[list[i]] = Number(v[0]); });
+  return out;
+}
 
 function validate_(r) {
   const types = ['expense', 'income', 'transfer', 'adjust', 'save'];
@@ -164,6 +181,13 @@ function close_(sources, status) {
     .forEach(r => write_('draf', r._row, Object.assign(r, { status })));
 }
 const minutes_ = t => /^\d\d:\d\d/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : -999;
+// Transfer dari notifikasi (mis. GoPay ke BTN) dan email "transfer masuk" adalah uang yang sama
+function crossed_(list, d) {
+  const near = x => x.tanggal === d.tanggal && Number(x.nominal) === Number(d.nominal) && Math.abs(minutes_(x.jam) - minutes_(d.jam)) <= 30;
+  const notif = x => /(^| )notif:/.test(x.sumber || ''), used = x => / \+ /.test(x.alasan || '');
+  if (d.jenis === 'income') return list.find(x => x.jenis === 'transfer' && notif(x) && !used(x) && x.ke_akun === d.akun && near(x));
+  if (d.jenis === 'transfer' && notif(d)) return list.find(x => x.jenis === 'income' && !used(x) && x.akun === d.ke_akun && near(x));
+}
 // Uang yang sama sering diberitahu dua bank (mis. kantor transfer lewat BNI ke BTN)
 function twin_(list, d) {
   return list.find(x => x.jenis === 'income' && d.jenis === 'income' && x.akun === d.akun && x.tanggal === d.tanggal && Number(x.nominal) === d.nominal &&
@@ -178,6 +202,15 @@ function addDrafts_(rows) {
   rows.forEach(d => {
     d = Object.assign({ id: Utilities.getUuid(), status: 'baru', dibuat: new Date().toISOString() }, d, { nominal: Number(d.nominal) });
     if (!d.tanggal || !d.nominal || (d.sumber && known[d.sumber])) return;
+    const other = crossed_(drafts.concat(add), d);
+    if (other) {
+      const sources = (other.sumber + ' ' + d.sumber).trim();
+      if (d.jenis === 'transfer') Object.assign(other, { jenis: 'transfer', akun: d.akun, ke_akun: d.ke_akun, kategori: '', vendor: d.vendor, merchant: '' });
+      Object.assign(other, { sumber: sources, alasan: 'Notifikasi + email: ' + (d.ke_akun || other.ke_akun) + ' (satu transfer)' });
+      if (other._row) write_('draf', other._row, other);
+      if (d.sumber) known[d.sumber] = 1;
+      return;
+    }
     const pair = twin_(drafts.concat(add), d);
     if (pair) {
       pair.sumber = (pair.sumber + ' ' + d.sumber).trim();
@@ -190,6 +223,71 @@ function addDrafts_(rows) {
   });
   append_('draf', add);
   return count;
+}
+
+// ---------- Notifikasi (teks dari screenshot) ----------
+const SECRET = /\botp\b|kode (verifikasi|rahasia)|verification code|jangan (beri|bagi)|do not share/i;
+const PROMO = /promo|diskon|voucher|cashback hingga|s\.d\.|hingga rp|up to|dapatkan|yuk\b/i;
+const AMT = '(?:Rp|IDR)\\s?([\\d.,]*\\d)';
+// Urutan penting: pola yang lebih khusus lebih dulu. who = penerima / pengirim
+const NOTIF = [
+  { jenis: 'income', re: AMT + '\\s+(?:received from|diterima dari|masuk dari)\\s+(.+)' },
+  { jenis: 'income', re: '(?:received|menerima|terima|dapat kiriman)\\b.{0,30}?' + AMT + '\\s+(?:from|dari)\\s+(.+)' },
+  { jenis: 'out', re: AMT + '\\s+(?:has been )?(?:sent to|transferred to|berhasil dikirim ke|dikirim ke|ditransfer ke)\\s+(.+)' },
+  { jenis: 'out', re: '(?:transfer|kirim uang)\\b.{0,30}?' + AMT + '\\s+(?:ke|to)\\s+(.+)' },
+  { jenis: 'expense', re: AMT + '\\s+(?:paid to|dibayar ke|dibayarkan ke)\\s+(.+)' },
+  { jenis: 'expense', re: '(?:paid|pembayaran|bayar)\\b.{0,30}?' + AMT + '\\s+(?:to|at|ke|di|kepada)\\s+(.+)' }
+];
+const APPS = [[/gopay/i, 'gopay'], [/sea\s?bank/i, 'seabank'], [/shopee\s?pay/i, 'shopeepay'], [/\bovo\b/i, 'ovo'], [/\bdana\b/i, 'dana'], [/jago\b/i, 'jago'], [/livin|mandiri/i, 'mandiri']];
+const flat_ = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Teks layar menjadi daftar transaksi. Hanya kalimat notifikasi yang dikenali, bagian layar lain diabaikan.
+function parseNotif_(text, accounts) {
+  const lines = text.split(/\n/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const own = name => accounts.find(a => flat_(a) === flat_(name)) || '';
+  const found = [];
+  let app = '';
+  for (let i = 0; i < lines.length; i++) {
+    const hit = APPS.find(a => a[0].test(lines[i]) && lines[i].length < 40);
+    if (hit) app = hit[1];
+    // kalimat notifikasi bisa terpotong jadi dua baris
+    const pair = lines[i] + ' ' + (lines[i + 1] || '');
+    let used = 0, match = null, rule = null;
+    // baris berisi nominal saja adalah angka besar di layar bukti bayar, bukan kalimat notifikasi
+    for (const source of new RegExp('^-?' + AMT + '$', 'i').test(lines[i]) ? [] : [lines[i], pair]) {
+      for (const r of NOTIF) { const m = source.match(new RegExp(r.re, 'i')); if (m) { match = m; rule = r; break; } }
+      if (match) { used = source === pair ? 1 : 0; break; }
+    }
+    if (!match || match.index >= lines[i].length || PROMO.test(lines[i])) continue;
+    if (used && new RegExp(AMT, 'i').test(lines[i + 1]) && !new RegExp(AMT, 'i').test(lines[i])) continue; // milik baris berikutnya
+    const nominal = money_(match[1]);
+    const who = match[2].replace(/\s+(berhasil|sukses|successful(ly)?)\b.*$/i, '').split(/\.(\s|$)/)[0].replace(/\d{6,}/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (nominal && who) found.push({ rule: rule.jenis, nominal, who, app });
+    i += used;
+  }
+  return found.map(f => {
+    const account = own(f.app) || (f.app === 'gopay' || !f.app ? own('gopay') : '') || f.app || 'GoPay';
+    const row = { akun: account, ke_akun: '', kategori: '', catatan: '', merchant: f.who, vendor: f.who, nominal: f.nominal, jenis: f.rule === 'out' ? 'expense' : f.rule, alasan: f.app ? '' : 'Cek akun sumbernya' };
+    if (f.rule === 'income') Object.assign(row, { kategori: 'Incoming Transfer' });
+    const target = f.rule === 'out' && accounts.find(a => a !== account && flat_(f.who).indexOf(flat_(a)) === 0);
+    if (target) Object.assign(row, { jenis: 'transfer', ke_akun: target, merchant: '', vendor: 'self', alasan: 'Cek: rekening sendiri? Kalau bukan, ubah jadi Pengeluaran' });
+    return row;
+  });
+}
+
+function fromText_(text, now) {
+  // Baris berisi kode rahasia tidak diproses (Shortcut juga berhenti sebelum mengirim bila ada kata OTP)
+  const safe = text.split(/\n/).map(l => SECRET.test(l) ? '-' : l).join('\n');
+  const state = state_(), accounts = state && state.accounts ? state.accounts.map(a => a.name) : [];
+  const history = read_('transaksi').filter(r => r.merchant && !r.dihapus), rules = read_('aturan');
+  const tanggal = ymd_(now), jam = Utilities.formatDate(now, 'Asia/Jakarta', 'HH:mm'), seen = {};
+  const rows = parseNotif_(safe, accounts).map(d => {
+    // Kunci anti-ganda: screenshot yang sama di hari yang sama tidak membuat draf baru
+    const key = ['notif', tanggal, flat_(d.akun), d.nominal, flat_(d.vendor === 'self' ? d.ke_akun : d.vendor).slice(0, 30)].join(':');
+    seen[key] = (seen[key] || 0) + 1;
+    return Object.assign(classify_(Object.assign(d, { tanggal, jam }), history, rules), { sumber: key + ':' + seen[key], bank: 'NOTIF' });
+  });
+  return { found: rows.length, added: addDrafts_(rows) };
 }
 
 // ---------- Email ----------

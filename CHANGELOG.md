@@ -1,5 +1,12 @@
 # Riwayat perubahan
 
+## 1.2.0 (26 Des 2026)
+- Menu History dengan filter dan ekspor; akun diurutkan berdasarkan saldo.
+- Menu Assets dengan harga pasar otomatis, dan menu Settings.
+- Dashboard satu layar, latar aurora, menu bawah liquid glass.
+- Report: rentang waktu, rincian dari grafik, dan ekspor PDF.
+- Draf dari teks notifikasi lewat iPhone Shortcut (docs/notifikasi.md).
+
 ## 1.1.0 (26 Des 2026)
 - Logo dan ikon aplikasi Arivo, termasuk ikon layar utama.
 - Warna tema disesuaikan: emerald dan navy.

@@ -152,16 +152,5 @@ window.Plan = function (ctx) {
     return gcal('Bayar ' + b.name, `${from}/${to}`, b.monthly ? 'RRULE:FREQ=MONTHLY' : 'RRULE:FREQ=DAILY;COUNT=1');
   };
 
-  // ---------- cari transaksi
-  function search(rows) {
-    const q = $('search').value.trim().toLowerCase(), kind = $('searchType').value;
-    if (!q && !kind) { $('searchInfo').textContent = ''; return rows; }
-    const found = db().transactions.filter(t => (!kind || t.type === kind) && (!q || [t.vendor, t.note, (t.tags || []).map(x => '#' + x).join(' '), cat(t.category_id).name, (db().accounts.find(a => a.id === t.account_id) || {}).name, t.date, String(Math.abs(t.amount))]
-      .join(' ').toLowerCase().includes(q))).sort((a, b) => b.date.localeCompare(a.date));
-    $('searchInfo').textContent = `${found.length} hasil dari semua periode · total ${rp(found.reduce((x, t) => x + Math.abs(t.amount), 0))}${found.length > 100 ? ' · tampil 100 terbaru' : ''}`;
-    return found.slice(0, 100);
-  }
-  $('search').oninput = $('searchType').onchange = () => ctx.refresh();
-
-  return { renderBudgets, renderGoals, renderReminders, fillScopes, resetGoal, hint, search, billCal };
+  return { renderBudgets, renderGoals, renderReminders, fillScopes, resetGoal, hint, billCal };
 };

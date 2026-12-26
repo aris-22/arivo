@@ -13,6 +13,8 @@ window.Icons = (() => {
     camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
     paste: 'M9 4h6v3H9zM9 5H6v16h12V5h-3M9 12h6M9 16h4',
     gear: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+    history: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+    assets: 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12M17 13.5h.01',
     expense: 'M7 17L17 7M8 7h9v9', income: 'M17 7L7 17M16 17H7V8',
     save: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
     transfer: 'M4 8h15l-4-4M20 16H5l4 4'
@@ -28,6 +30,7 @@ window.Icons = (() => {
 window.Shell = function (ctx) {
   const { $ } = ctx;
   [...$('nav').children].forEach(b => { const span = document.createElement('span'); span.textContent = b.textContent; b.replaceChildren(Icons.make(b.dataset.v), span); });
+  Icons.label($('settingsBtn'), 'gear');
   Icons.label($('shotBtn'), 'camera', 'Impor screenshot GoPay / e-Money');
   Icons.label($('pasteBtn'), 'paste', 'Catat dari teks / screenshot');
   Icons.label($('manageBtn'), 'gear', 'Kelola akun & kategori');

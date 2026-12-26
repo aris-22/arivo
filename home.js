@@ -20,6 +20,36 @@ window.Home = function (ctx) {
     return { ...r, title: `${dm(r.start)} – ${dm(r.end)}` };
   }
 
+  let pane = 'chart';
+  // Sembunyikan baris yang tidak muat, supaya beranda tidak perlu digulir
+  function fit() {
+    const box = $('homePanel'), open = box.querySelector(`[data-pane=${pane}]`);
+    const rows = [...(pane === 'recent' ? $('recent').children : pane === 'bills' ? $('homeBills').querySelectorAll('.card') : pane === 'top' ? $('homeTop').querySelectorAll('.card') : pane === 'tips' ? $('homeTips').querySelectorAll('.tip') : [])];
+    rows.forEach(r => r.classList.remove('hide'));
+    if (!open.offsetParent) return;
+    const bottom = box.getBoundingClientRect().bottom - 4;
+    rows.forEach((r, i) => { if (i && r.getBoundingClientRect().bottom > bottom) r.classList.add('hide'); });
+  }
+  function tab(name) {
+    pane = name;
+    document.querySelectorAll('#homePanel [data-pane]').forEach(p => p.classList.toggle('hide', p.dataset.pane !== name));
+    [...$('homeTabs').children].forEach(b => { b.classList.toggle('on', b.dataset.p === name); b.setAttribute('aria-selected', b.dataset.p === name); });
+    fit();
+  }
+
+  // Saat landscape lebar, grafik pindah ke kolom kiri supaya tidak ada ruang kosong
+  const wide = matchMedia('(orientation:landscape) and (min-width:900px)');
+  let moved = false;
+  function arrange() {
+    const chart = document.querySelector('[data-pane=chart]'), side = $('homeSide');
+    (wide.matches ? side : $('homePanel')).prepend(chart);
+    side.classList.toggle('hide', !wide.matches);
+    $('homeTabs').firstElementChild.classList.toggle('hide', wide.matches);
+    if (wide.matches) { chart.classList.remove('hide'); if (pane === 'chart') { pane = 'recent'; moved = true; } }
+    else if (moved) { pane = 'chart'; moved = false; }
+    tab(pane);
+  }
+
   function render() {
     const db = ctx.db(), now = ctx.today(), m = Ledger.periodOf(now, ctx.cut()), { start, end } = Ledger.periodRange(m, ctx.cut());
     const cat = id => db.categories.find(c => c.id === id) || {};
@@ -36,7 +66,7 @@ window.Home = function (ctx) {
       b.append(el('span', 'mute', name), el('span', 'num', rp(value)), el('span', 'mute', note)); return b;
     };
     const vs = (a, b) => { const c = Ledger.change(a, b); return c === null || c === undefined || !b ? 'periode ini' : `${a >= b ? '+' : '−'}${Math.round(Math.abs(a - b) / b * 100)}% dari lalu`; };
-    const list = type => () => { $('searchType').value = type; $('search').value = ''; ctx.show('history'); };
+    const list = type => () => ctx.openHistory({ type });
     const stats = el('div', 'stats');
     stats.append(tile('inc', 'Pemasukan', sum.income, vs(sum.income, before.income), list('income')),
       tile('exp', 'Pengeluaran', sum.expense, vs(sum.expense, before.expense), list('expense')),
@@ -86,10 +116,11 @@ window.Home = function (ctx) {
     if (most) tips.push(['✂️', `${most[0]} belanja rutin terbesar (${rp(most[1])}). Kurangi 20% bisa hemat ${rp(Math.round(most[1] * .2 / 1000) * 1000)}.`]);
     $('homeTips').replaceChildren(...(tips.length ? [el('h2', '', 'Insights'), (() => {
       const card = el('div', 'card'); card.append(...tips.map(([icon, text]) => { const row = el('div', 'tip'); row.append(el('span', 'tile', icon), el('div', '', text)); return row; })); return card;
-    })()] : []));
+    })()] : [el('p', 'mute', 'Insight muncul setelah ada pengeluaran di periode ini.')]));
 
-    const recent = db.transactions.filter(t => t.type !== 'adjust').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+    const recent = db.transactions.filter(t => t.type !== 'adjust').reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
     $('recent').replaceChildren(...(recent.length ? recent.map(ctx.row) : [el('p', 'mute', 'Belum ada transaksi.')]));
+    arrange();
   }
 
   function renderRange(db, now, cat) {
@@ -134,7 +165,9 @@ window.Home = function (ctx) {
   $('span').onclick = e => { const v = e.target.closest('button') && e.target.closest('button').dataset.v; if (v) { span = v; shift = 0; render(); } };
   $('spanPrev').onclick = () => { shift--; render(); };
   $('spanNext').onclick = () => { if (shift < 0) { shift++; render(); } };
-  $('seeAll').onclick = () => ctx.show('history');
-  $('backHome').onclick = () => ctx.show('home');
-  return { render };
+  $('seeAll').onclick = () => ctx.openHistory({});
+  $('homeTabs').onclick = e => { const b = e.target.closest('button'); if (b) tab(b.dataset.p); };
+  addEventListener('resize', fit);
+  wide.addEventListener('change', arrange);
+  return { render, fit };
 };
