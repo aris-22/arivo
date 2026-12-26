@@ -1,5 +1,8 @@
 # Riwayat perubahan
 
+## 1.3.0 (26 Des 2026)
+- Logo bank dan merchant ikut tersinkron ke semua perangkat.
+
 ## 1.2.0 (26 Des 2026)
 - Menu History dengan filter dan ekspor; akun diurutkan berdasarkan saldo.
 - Menu Assets dengan harga pasar otomatis, dan menu Settings.

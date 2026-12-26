@@ -118,4 +118,4 @@ Penomoran `MAJOR.MINOR.PATCH`: MAJOR bila format data atau API tidak kompatibel,
 ## Batasan
 - GoPay dan ShopeePay tidak mengirim email per transaksi: pakai screenshot atau catat manual.
 - Bila dua perangkat mengubah transaksi yang sama sebelum sinkron, yang sinkron terakhir menang.
-- Logo merchant dan pilihan tampilan tidak ikut sinkron.
+- Logo ikut sinkron lewat tab `pengaturan`; pilihan tampilan tidak.

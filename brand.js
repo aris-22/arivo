@@ -7,13 +7,17 @@ window.Brand = (() => {
   const KEY = 'bukukas-logos';
   let logos = {};
   try { logos = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+  // Format lama menyimpan gambar langsung; t dipakai untuk menentukan yang terbaru saat sinkron
+  Object.keys(logos).forEach(k => { if (typeof logos[k] === 'string') logos[k] = { u: logos[k], t: 1 }; });
+  const save = () => localStorage.setItem(KEY, JSON.stringify(logos));
+  const urlOf = key => (logos[key] || {}).u;
   const keyOf = name => String(name || '').trim().toLowerCase();
   const hue = text => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
   // Mengembalikan lencana untuk nama ini, atau null bila bukan bank/merchant yang dikenal
   function badge(name, force) {
     const key = keyOf(name); if (!key) return null;
     const node = document.createElement('span'); node.className = 'tile brand'; node.setAttribute('aria-hidden', 'true');
-    if (logos[key]) { const img = document.createElement('img'); img.src = logos[key]; img.alt = ''; node.append(img); return node; }
+    if (urlOf(key)) { const img = document.createElement('img'); img.src = urlOf(key); img.alt = ''; node.append(img); return node; }
     const hit = KNOWN.find(([, re]) => re.test(key));
     if (!hit && !force) return null;
     node.textContent = hit ? hit[0] : key.slice(0, 2).toUpperCase();
@@ -21,9 +25,11 @@ window.Brand = (() => {
     return node;
   }
   function set(name, url) {
-    if (url) logos[keyOf(name)] = url; else delete logos[keyOf(name)];
-    localStorage.setItem(KEY, JSON.stringify(logos));
+    logos[keyOf(name)] = { u: url || '', t: Date.now() };
+    save();
   }
+  const all = () => Sync.mergeLogos(logos);
+  const use = map => { logos = Sync.mergeLogos(map, logos); save(); };
   // Kecilkan gambar pilihan pengguna agar hemat penyimpanan
   async function shrink(file) {
     const img = await createImageBitmap(file);
@@ -42,5 +48,5 @@ window.Brand = (() => {
     const same = code(stem) ? names.filter(n => code(n) === code(stem)) : [];
     return [...new Set(exact.concat(same))];
   }
-  return { badge, set, shrink, match, has: name => !!logos[keyOf(name)] };
+  return { badge, set, shrink, match, all, use, has: name => !!urlOf(keyOf(name)) };
 })();

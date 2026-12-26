@@ -34,7 +34,16 @@
     if (r.merchant) t.merchant = r.merchant;
     return t;
   }
-  const stateOf = db => ({ accounts: db.accounts, categories: db.categories, bills: db.bills || [], budgets: db.budgets || [], goals: db.goals || [], removed: db.removed || [], ...(db.assets ? { assets: db.assets } : {}) });
+  const stateOf = db => ({ accounts: db.accounts, categories: db.categories, bills: db.bills || [], budgets: db.budgets || [], goals: db.goals || [], removed: db.removed || [], ...(db.assets ? { assets: db.assets } : {}), ...(db.logos && Object.keys(db.logos).length ? { logos: db.logos } : {}) });
+  // Logo digabung per nama: yang paling baru menang (u kosong = dihapus), supaya logo perangkat lain tidak tertimpa
+  function mergeLogos(a, b) {
+    const out = {};
+    Object.keys(Object.assign({}, a, b)).sort().forEach(k => {
+      const x = (a || {})[k], y = (b || {})[k];
+      out[k] = !x || (y && y.t > x.t) ? { u: y.u, t: y.t } : { u: x.u, t: x.t };
+    });
+    return out;
+  }
   const canon = row => hash(COLS.map(c => String(row[c] === undefined || row[c] === null ? '' : row[c])));
 
   // db: data aplikasi, snap: keadaan saat sinkron terakhir, call(action, body) -> Promise
@@ -48,6 +57,11 @@
     if (remove.length > 20 && remove.length > Object.keys(before).length / 2) throw new Error(`${remove.length} transaksi hilang di perangkat ini. Sinkron dihentikan; pakai "Ambil ulang dari Sheets".`);
     const stateChanged = !!snap && snap.state !== hash(stateOf(db));
     if (upsert.length || remove.length || stateChanged) {
+      if (stateChanged) {
+        const now = await call('pull', {});
+        if (!now.ok) throw new Error(now.error);
+        db = Object.assign({}, db, { logos: mergeLogos(now.state && now.state.logos, db.logos) });
+      }
       const res = await call('push', { upsert, remove, state: stateChanged ? stateOf(db) : undefined });
       if (!res.ok) throw new Error(res.error);
     }
@@ -55,11 +69,12 @@
     if (!got.ok) throw new Error(got.error);
     const demoRows = demo.map(t => toRow(t, db));
     const next = Object.assign({}, db, got.state ? JSON.parse(hash(got.state)) : stateOf(db));
+    next.logos = mergeLogos(db.logos, got.state && got.state.logos);
     next.accounts = next.accounts.slice(); next.categories = next.categories.slice();
     const tx = got.transaksi.map(r => fromRow(r, next));
     next.transactions = tx.concat(demoRows.map(r => Object.assign(fromRow(r, next), { demo: true })));
-    // Belum ada pengaturan di sheet: kirim punya perangkat ini
-    if (!got.state) { const res = await call('push', { state: stateOf(next) }); if (!res.ok) throw new Error(res.error); }
+    // Sheet belum punya pengaturan, atau belum punya logo perangkat ini: kirim
+    if (!got.state || hash(mergeLogos(got.state.logos)) !== hash(next.logos)) { const res = await call('push', { state: stateOf(next) }); if (!res.ok) throw new Error(res.error); }
     const done = {};
     tx.forEach(t => done[t.id] = canon(toRow(t, next)));
     return { db: next, snap: { tx: done, state: hash(stateOf(next)) }, drafts: got.draf, sent: upsert.length, removed: remove.length };
@@ -75,6 +90,6 @@
     db.transactions.filter(t => !t.demo).forEach(t => tx[t.id] = canon(toRow(t, db)));
     return { tx, state: hash(stateOf(db)) };
   };
-  const api = { run, toRow, fromRow, toDraft, snapshotOf };
+  const api = { run, mergeLogos, toRow, fromRow, toDraft, snapshotOf };
   if (typeof module !== 'undefined') module.exports = api; else root.Sync = api;
 })(typeof window !== 'undefined' ? window : globalThis);

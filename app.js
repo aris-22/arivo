@@ -716,10 +716,10 @@
     };
     $('logoBtn').onclick = () => { logoNames(); $('logoMsg').textContent = ''; $('logoBox').classList.toggle('hide'); };
     $('logoPick').onclick = () => $('logoFile').click();
-    $('logoDrop').onclick = () => { Brand.set($('logoName').value, null); $('logoMsg').textContent = 'Kembali ke inisial.'; render(); };
+    $('logoDrop').onclick = () => { Brand.set($('logoName').value, null); $('logoMsg').textContent = 'Kembali ke inisial.'; render(); changed(); };
     $('logoFile').onchange = async () => {
       const file = $('logoFile').files[0]; if (!file) return;
-      try { Brand.set($('logoName').value, await Brand.shrink(file)); $('logoMsg').textContent = `Logo ${$('logoName').value} terpasang.`; render(); }
+      try { Brand.set($('logoName').value, await Brand.shrink(file)); $('logoMsg').textContent = `Logo ${$('logoName').value} terpasang.`; render(); changed(); }
       catch (e) { $('logoMsg').textContent = 'Gambar tidak bisa dipakai.'; }
       $('logoFile').value = '';
     };
@@ -734,7 +734,7 @@
       }
       $('logoFiles').value = '';
       $('logoMsg').textContent = (done.length ? `Terpasang: ${done.join(', ')}.` : 'Belum ada yang terpasang.') + (missed.length ? ` Tidak cocok: ${missed.join(', ')}.` : '');
-      render();
+      render(); changed();
     };
     io = DataIO({ $, el, rp, opt, today, local: true, db: () => db, store: () => store, clearDemo: () => toggleDemo(),
       toast: (text, undo) => ux.toast(text, async () => { await undo(); }),
@@ -806,10 +806,12 @@
       if (!loadSync() || busy) return;
       busy = true; clearTimeout(timer); note('Menyinkronkan…');
       try {
-        const before = JSON.stringify(db), res = await Sync.run(JSON.parse(before), loadJson('bukukas-snapshot'), call);
+        const before = JSON.stringify(db), res = await Sync.run({ ...JSON.parse(before), logos: Brand.all() }, loadJson('bukukas-snapshot'), call);
         if (JSON.stringify(db) !== before) { // ada perubahan saat menunggu: jangan ditimpa, ulangi
           keepJson('bukukas-snapshot', Sync.snapshotOf(JSON.parse(before))); changed(); return;
         }
+        try { Brand.use(res.db.logos); } catch (e) { note('Penyimpanan penuh, sebagian logo tidak tersimpan.'); }
+        delete res.db.logos; // logo disimpan sendiri oleh Brand
         db = res.db; keepJson('bukukas-snapshot', res.snap);
         try { localStorage.setItem('bukukas', JSON.stringify(db)); } catch (e) {}
         redraw();
