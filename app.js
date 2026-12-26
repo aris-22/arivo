@@ -264,20 +264,16 @@
     row.onclick = () => edit(t); return ux.swipe(row, t);
   }
 
-  let showEmpty = false;
   function render() {
     const bal = Ledger.balances(db.accounts, db.transactions);
     $('total').textContent = rp(Object.values(bal).reduce((a, b) => a + b, 0));
-    const used = db.accounts.filter(a => bal[a.id]), empty = used.length ? db.accounts.length - used.length : 0;
-    $('balances').replaceChildren(...[...(showEmpty || !used.length ? db.accounts : used)].sort((a, b) => bal[b.id] - bal[a.id]).map(a => {
-      const c = el('button', 'card acc'); c.type = 'button'; c.onclick = () => openHistory({ account: a.id, range: 'all' });
-      const head = el('div', 'accHead'); head.append(Brand.badge(a.name, true), el('div', 'mute', a.name)); c.append(head, el('div', 'big', rp(bal[a.id]))); return c;
+    const used = db.accounts.filter(a => bal[a.id]);
+    // Hanya logo dan total saldo; akun kosong disembunyikan dan dikelola lewat tombol titik tiga
+    $('balances').replaceChildren(...[...(used.length ? used : db.accounts)].sort((a, b) => bal[b.id] - bal[a.id]).map(a => {
+      const c = el('button', 'card acc'); c.type = 'button'; c.title = a.name; c.setAttribute('aria-label', `${a.name} ${rp(bal[a.id])}`);
+      c.onclick = () => openHistory({ account: a.id, range: 'all' });
+      const head = el('div', 'accHead'); head.append(Brand.badge(a.name, true)); c.append(head, el('div', 'big', rp(bal[a.id]))); return c;
     }));
-    if (empty) {
-      const more = el('button', 'card acc mute', showEmpty ? 'Sembunyikan' : `+${empty} kosong`);
-      more.type = 'button'; more.id = 'accEmpty'; more.onclick = () => { showEmpty = !showEmpty; render(); };
-      $('balances').append(more);
-    }
     plan.renderReminders();
     claims.renderBanner();
     home.render();
@@ -435,7 +431,10 @@
     $('rRange').textContent = custom ? `${fullDay(win.start)} – ${fullDay(win.end)} · ${Ledger.daysBetween(win.start, win.end) + 1} hari` : rangeText(m);
     $('cycle').children[0].textContent = `Gajian (tgl ${payday})`;
     [...$('cycle').children].forEach(x => x.classList.toggle('on', (x.dataset.v === 'pay') === byPayday));
-    const s = Ledger.monthSummary(txs, m), p = Ledger.monthSummary(txs, prevM), net = s.income - s.expense;
+    // Selama periode berjalan, pembandingnya jumlah hari yang sama di periode lalu supaya adil
+    const ran = today() >= win.start && today() < win.end ? Ledger.daysBetween(win.start, today()) + 1 : 0, prevCut = ran && Ledger.addDays(rangeFor(prevM).start, ran - 1);
+    const fair = ran ? txs.filter(t => t.period !== prevM || t.date <= prevCut) : txs;
+    const s = Ledger.monthSummary(txs, m), p = Ledger.monthSummary(fair, prevM), net = s.income - s.expense;
     const short = x => custom ? (x === prevM ? 'sebelumnya' : 'rentang ini') : monthName(x, { month: 'short' });
     $('sampleBtn').textContent = useSample ? 'Kembali ke data saya' : 'Lihat dengan data contoh';
     $('sampleNote').textContent = 'DATA CONTOH, bukan transaksi Anda. Tidak disimpan.';
@@ -443,13 +442,16 @@
     $('sampleNote').classList.toggle('hide', !useSample);
 
     const stat = (label, now, prev, goodUp, cls) => {
-      const c = el('div'), d = el('div', 'mute'); d.append(badge(Ledger.change(now, prev), goodUp), prev ? ` vs ${short(prevM)}` : '');
+      const c = el('div'), d = el('div', 'mute'); d.append(badge(Ledger.change(now, prev), goodUp), prev ? ` vs ${ran ? ran + ' hari ' : ''}${short(prevM)}` : '');
       c.append(el('div', 'mute', label), el('div', cls, rp(now)), d); return c;
     };
     const hero = stat(custom ? 'Pengeluaran di rentang ini' : 'Pengeluaran ' + monthName(m), s.expense, p.expense, false, 'hero');
     const pair = el('div', 'grid split');
     const savedNow = txs.filter(t => t.type === 'save' && t.period === m).reduce((x, t) => x + t.amount, 0);
     pair.append(stat('Pemasukan', s.income, p.income, true, 'big'), stat('Selisih', net, p.income - p.expense, true, 'big' + (net < 0 ? ' out' : '')));
+    // Selisih bisa mendekati nol atau minus, jadi persentasenya menyesatkan: pakai nominal
+    const gapNow = net - (p.income - p.expense);
+    pair.lastChild.lastChild.textContent = p.income || p.expense ? `${gapNow < 0 ? 'turun' : 'naik'} ${rp(Math.abs(gapNow))} vs ${ran ? ran + ' hari ' : ''}${short(prevM)}` : '';
     const used = s.income ? Math.round(s.expense / s.income * 100) : null;
     const meter = el('div', 'meter'), bar = el('i', used > 100 ? 'over' : ''); bar.style.width = Math.min(used || 0, 100) + '%'; meter.append(bar);
     const note = el('div', 'mute', used === null ? 'Belum ada pemasukan di periode ini.' : used > 100 ? `⚠️ Pengeluaran ${used}% dari pemasukan` : `${used}% dari pemasukan sudah terpakai`);
@@ -490,13 +492,11 @@
     const routineSum = txs.filter(t => t.period === m && routine(t)).reduce((x, t) => x + t.amount, 0), avg = elapsed ? routineSum / elapsed : 0;
     const tile = (icon, label, value, note, warn) => { const c = el('div', 'card kpi' + (warn ? ' warn' : '')); c.append(el('div', 'mute', `${icon} ${label}`), el('div', 'big', value), el('div', 'mute', note)); return c; };
     const tiles = [tile('📆', 'Rutin per hari', rp(Math.round(avg)), 'tanpa sewa & dana darurat')];
-    // Jatah harian sama dengan Beranda: dari anggaran total bila ada, hari ini ikut dihitung
-    const cap = data.budgets && !useSample && data.budgets.find(b => b.scope === 'total');
-    const room = (cap ? cap.amount : s.income) - s.expense, daysLeft = left + 1;
+    // Jatah harian memakai rumus yang sama dengan Beranda, hari ini ikut dihitung
+    const { budget: cap, rest: capLeft, perDay: safe, left: daysLeft } = Ledger.safeDaily(useSample ? { ...data, budgets: [] } : data, s.expense, now, end);
     if (!custom && left > 0 && elapsed) {
-      const rest = room;
       tiles.push(tile('🔮', 'Perkiraan akhir', rp(Math.round((s.expense + avg * left) / 1000) * 1000), `${left} hari lagi`),
-        tile(rest > 0 ? '🟢' : '⚠️', 'Aman per hari', rp(Math.max(0, Math.floor(rest / daysLeft / 1000) * 1000)), rest > 0 ? (cap ? 'dari sisa anggaran' : 'sampai gajian') : `pengeluaran melebihi ${cap ? 'anggaran' : 'pemasukan'}`, rest <= 0));
+        tile(safe > 0 ? '🟢' : '⚠️', 'Aman per hari', rp(safe), safe > 0 ? `${cap ? 'dari sisa anggaran' : 'di luar Dana Darurat'}, sampai ${dmy(end)}` : cap && capLeft <= 0 ? 'pengeluaran melebihi anggaran' : 'saldo di luar Dana Darurat habis', safe <= 0));
     }
     tiles.push(tile('🌱', 'Hari tanpa belanja', `${spentDays.filter(d => !txs.some(t => t.type === 'expense' && t.date === d)).length} hari`, `dari ${elapsed} hari berjalan`));
     $('kpis').replaceChildren(...tiles);
@@ -523,8 +523,7 @@
     const tips = [], margin = s.income - s.expense, ongoing = left > 0;
     const round = v => rp(Math.round(v / 1000) * 1000);
     if (s.income && margin < 0) tips.push(['⚠️', `Pengeluaran sudah ${rp(-margin)} di atas pemasukan. Tunda belanja yang bisa menunggu${ongoing ? ' sampai gajian' : ''}.`]);
-    else if (ongoing && room > 0) {
-      const safe = Math.floor(room / daysLeft / 1000) * 1000;
+    else if (ongoing && elapsed && safe > 0) {
       tips.push(safe < avg ? ['⚠️', `Rem belanja: batasi ${round(safe)} per hari sampai gajian. Rata-rata rutin Anda ${round(avg)}.`]
         : ['✅', `Masih aman. Jaga di bawah ${round(safe)} per hari sampai gajian (${daysLeft} hari termasuk hari ini).`]);
     }
@@ -548,7 +547,7 @@
     }) : [el('p', 'mute', 'Rekomendasi muncul setelah ada transaksi di periode ini.')]));
     const keyOf = { category: t => cat(t.category_id).grp || 'Others', account: t => (data.accounts.find(a => a.id === t.account_id) || {}).name,
       vendor: t => t.vendor || '(tanpa vendor)' }[rBy];
-    const b = Ledger.breakdown(txs, m, rKind, keyOf);
+    const b = Ledger.breakdown(fair, m, rKind, keyOf);
     [...$('by').children].forEach(x => x.classList.toggle('on', x.dataset.v === rBy));
     [...$('kind').children].forEach(x => x.classList.toggle('on', x.dataset.v === rKind));
 
@@ -643,7 +642,11 @@
   $('app').onclick = ev => { if (ev.target === $('app')) closeForm(); };
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && view === 'add') closeForm(); });
   const openHistory = preset => { txPage.open(preset); show('history'); };
-  $('settingsBtn').onclick = $('accManage').onclick = () => show('settings');
+  $('accManage').onclick = () => show('settings');
+  const portrait = matchMedia('(orientation:portrait)');
+  $('settingsBtn').onclick = () => { if (!portrait.matches) return show('settings'); $('quickMenu').classList.toggle('hide'); };
+  $('qmSettings').onclick = () => { $('quickMenu').classList.add('hide'); show('settings'); };
+  document.addEventListener('click', ev => { if (!ev.target.closest('#quickMenu,#settingsBtn')) $('quickMenu').classList.add('hide'); });
   $('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v === 'history') txPage.open({}); show(b.dataset.v); };
   $('by').onclick = e => { if (e.target.dataset.v) { rBy = e.target.dataset.v; renderReport(); } };
   $('kind').onclick = e => { if (e.target.dataset.v) { rKind = e.target.dataset.v; renderReport(); } };

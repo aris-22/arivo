@@ -1,5 +1,87 @@
 # Riwayat perubahan
 
+## 1.9.19 (26 Des 2026)
+
+- Reports: perubahan Selisih ditulis dalam rupiah, bukan persen.
+
+## 1.9.18 (26 Des 2026)
+
+- Aman per hari di Reports memakai rumus yang sama dengan Beranda (`Ledger.safeDaily`).
+- Pembanding periode berjalan memakai jumlah hari yang sama (Beranda, Reports, PDF).
+- Landscape: grafik beranda mengisi kartunya, tab lebih lebar.
+- Petunjuk grafik di HP: "Geser di grafik".
+
+## 1.9.17 (26 Des 2026)
+
+- Portrait: pengingat pindah ke menu tombol di samping Catat Transaksi.
+
+## 1.9.16 (26 Des 2026)
+
+- Pengingat beranda pindah ke atas tab agar tidak tertutup dock.
+
+## 1.9.15 (26 Des 2026)
+
+- Beranda portrait: tidak lagi terpotong, konten bisa digulir.
+
+## 1.9.14 (26 Des 2026)
+
+- Responsif: rentang waktu Riwayat wrap, tablet portrait lebih lega.
+
+## 1.9.13 (26 Des 2026)
+
+- Tata letak responsif untuk HP landscape, tablet portrait, dan Reports.
+
+## 1.9.12 (26 Des 2026)
+
+- Beranda: tata letak responsif untuk HP dan tablet.
+
+## 1.9.11 (26 Des 2026)
+
+- Riwayat landscape: ringkasan sejajar dengan pencarian.
+
+## 1.9.10 (26 Des 2026)
+
+- Reports landscape: rentang waktu wrap, tombol PDF lebih kecil.
+
+## 1.9.9 (26 Des 2026)
+
+- Riwayat landscape: kartu ringkasan sejajar, rentang waktu di tengah, tombol lebih kecil, filter kategori bisa diketik.
+
+## 1.9.8 (26 Des 2026)
+
+- Riwayat di landscape memakai dua kolom.
+
+## 1.9.7 (26 Des 2026)
+
+- Saldo akun masuk ke kartu Total saldo, satu baris yang bisa digulir.
+- Daftar transaksi terbaru di landscape lebih ringkas.
+
+## 1.9.6 (26 Des 2026)
+
+- Saldo akun di beranda hanya logo dan total saldo. Kelola akun lewat tombol ⋯.
+
+## 1.9.5 (26 Des 2026)
+
+- Saldo akun dan tab di kolom kanan menyesuaikan lebar.
+
+## 1.9.4 (26 Des 2026)
+
+- Kolom kanan dirapatkan: saldo akun, tab, daftar transaksi, dan pengingat.
+- Grafik garis dibaca dengan arahkan kursor atau geser.
+
+## 1.9.3 (26 Des 2026)
+
+- Saldo akun pindah ke kanan atas. Grafik diperpanjang sampai bawah.
+
+## 1.9.2 (26 Des 2026)
+
+- Saldo akun pindah ke kolom kanan. Pengingat, talangan menunggu, dan draft dikumpulkan di kartu kanan bawah, grafik lebih lebar.
+
+## 1.9.1 (26 Des 2026)
+
+- Grafik beranda diganti garis mengikuti periode yang dipilih.
+- Total saldo kembali di kiri atas. Pengingat dipindah ke bawah.
+
 ## 1.9.0 (26 Des 2026)
 
 - Rekap talangan kantor di filter Talangan kantor.
