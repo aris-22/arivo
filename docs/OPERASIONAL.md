@@ -7,13 +7,14 @@
 |---|---|
 | Aplikasi | GitHub Pages, repo `aris-22/arivo`, branch `main` |
 | Data | Google Sheet **Arivo** di folder Drive **Arivo** |
-| API, pembaca email, laporan | Apps Script yang menempel pada sheet: `Kode.gs` (dari `apps-script/Code.gs`) dan `Laporan.gs` |
+| API, pembaca email, laporan | Apps Script yang menempel pada sheet: `Kode.gs` (dari `apps-script/Code.gs`), `Laporan.gs`, dan `Cadangan.gs` |
 
 ## Pemicu Apps Script
 | Fungsi | Jadwal | Memasang |
 |---|---|---|
 | scanEmail | tiap jam | jalankan `setup` |
 | laporanBulanan | tanggal 1, sekitar pukul 07.00 WIB | jalankan `aktifkanLaporan` |
+| cadanganMingguan | Minggu, sekitar pukul 22.00 WIB | jalankan `aktifkanCadangan` |
 
 Tanggal gajian untuk laporan email ada di `GAJIAN` pada `Laporan.gs`, terpisah dari Settings aplikasi. Kalau diubah, ubah keduanya.
 
@@ -29,7 +30,8 @@ Lakukan bila kunci pernah terlihat orang lain.
 
 ## Cadangan dan pemulihan
 - Cadangan: **Settings > Impor & ekspor > Unduh cadangan lengkap (.json)**. Simpan di tempat pribadi, jangan di repo.
-- Pulihkan: menu yang sama, **Pilih berkas**.
+- Otomatis: folder Drive **Arivo/Cadangan**, sekitar 1 MB per berkas, 8 terakhir. Logo tidak ikut; logo tersimpan di tab `pengaturan`.
+- Pulihkan: menu yang sama, **Pilih berkas**. Pemulihan mengganti seluruh data di perangkat. Bila sinkron masih tersambung, transaksi yang dibuat setelah cadangan itu bisa ikut ditandai terhapus di Sheet, jadi tekan **Putuskan sambungan** dulu.
 - Transaksi yang dihapus hanya ditandai di kolom `dihapus` pada tab `transaksi`. Kosongkan kolom itu untuk memulihkan.
 
 ## Pemeriksaan bila bermasalah

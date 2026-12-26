@@ -1,6 +1,6 @@
 /**
  * Laporan bulanan Arivo: PDF periode gajian yang baru selesai, dikirim ke email pemilik
- * dan disimpan di folder Drive tempat Google Sheets ini berada.
+ * dan disimpan di folder "Laporan" di samping Google Sheets ini.
  * Jalankan aktifkanLaporan() sekali. Tidak ada alamat email atau id di kode ini.
  */
 const GAJIAN = 30; // samakan dengan tanggal gajian di Settings; 1 = bulan kalender
@@ -20,11 +20,16 @@ function laporanBulanan() {
   if (masalah) throw masalah;
 }
 function simpanLaporan_(name, pdf) {
-  const parents = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents();
-  if (!parents.hasNext()) throw new Error('Google Sheets Arivo belum berada di dalam folder');
-  const folder = parents.next(), old = folder.getFilesByName(name);
+  const folder = subFolder_('Laporan'), old = folder.getFilesByName(name);
   while (old.hasNext()) old.next().setTrashed(true); // laporan periode yang sama diganti
   return folder.createFile(pdf).getUrl();
+}
+// Folder di dalam folder tempat Google Sheets ini berada, dibuat bila belum ada
+function subFolder_(nama) {
+  const parents = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents();
+  if (!parents.hasNext()) throw new Error('Google Sheets Arivo belum berada di dalam folder');
+  const induk = parents.next(), ada = induk.getFoldersByName(nama);
+  return ada.hasNext() ? ada.next() : induk.createFolder(nama);
 }
 
 // ---------- Hitungan (murni, bisa diuji di Node) ----------

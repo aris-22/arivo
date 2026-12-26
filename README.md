@@ -35,7 +35,8 @@ Aplikasi pencatatan keuangan pribadi: web statis (tanpa build), data di browser,
 | Assets | Kekayaan bersih, harga pasar otomatis |
 | Cek saldo | Saldo sebenarnya per akun, selisih menjadi penyesuaian |
 | Shortcut iPhone | Notifikasi GoPay menjadi draf |
-| Laporan bulanan | PDF ke email dan Google Drive |
+| Laporan bulanan | PDF ke email dan folder Drive Arivo/Laporan |
+| Cadangan mingguan | JSON di folder Drive Arivo/Cadangan |
 | Offline | Bisa mencatat tanpa internet |
 | Tampilan | Tema gelap dan terang, sembunyikan nominal, logo bank/merchant sendiri |
 
@@ -57,6 +58,7 @@ Menu dan judul halaman memakai bahasa Inggris; tombol, isian, dan penjelasan ber
 | check.js, phone.js | Cek saldo mingguan, panduan Shortcut |
 | apps-script/Code.gs | API dan pembaca email (dipasang di Google, bukan di web) |
 | apps-script/Laporan.gs | Laporan bulanan (dipasang di Google) |
+| apps-script/Cadangan.gs | Cadangan mingguan ke Drive (dipasang di Google) |
 | vendor/ | Pembaca teks Tesseract |
 
 ## Data di perangkat

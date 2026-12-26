@@ -9,7 +9,9 @@
 |---|---|---|
 | Tiap jam | Email BTN dan BNI dibaca, menjadi draf | Apps Script (`scanEmail`) |
 | Saat aplikasi dibuka, kembali ke aplikasi, dan setelah ada perubahan | Sinkron dengan Google Sheets | Aplikasi |
-| Tanggal 1 pukul 07.00 | Laporan PDF periode gajian terakhir dikirim ke email dan disimpan di folder Drive Arivo | Apps Script (`laporanBulanan`) |
+| Tanggal 1 pukul 07.00 | Laporan PDF periode gajian terakhir dikirim ke email dan disimpan di folder Drive **Arivo/Laporan** | Apps Script (`laporanBulanan`) |
+| Minggu pukul 22.00 | Cadangan `.json` di folder Drive **Arivo/Cadangan**, 8 berkas terakhir disimpan | Apps Script (`cadanganMingguan`) |
+| Tiap 21.45 | Pemeriksaan harian: transaksi hari ini, draf, tagihan, email bank | Tugas terjadwal Claude |
 
 ### Yang Anda lakukan
 | Kapan | Apa |
@@ -20,7 +22,6 @@
 | Malam hari, sekitar 2 menit | Buka Arivo, cek draf, tambahkan yang belum tercatat |
 | Seminggu sekali | **Settings > Cek saldo mingguan** |
 | Tiap gajian | Catat setoran dana darurat sebagai transfer, cek Budget dan Bills |
-| Sebulan sekali | Unduh cadangan `.json` |
 
 Pengingat malam opsional: **Settings > Reminders > Ingatkan catat tiap 21.45** membuat acara berulang di Google Calendar.
 
