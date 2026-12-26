@@ -124,13 +124,14 @@ function pullChanged_(known) {
 // Kiriman Shortcut iPhone: baris pertama "arivo:<kunci>", sisanya teks layar. Balasannya kalimat untuk notifikasi.
 function fromPhone_(raw) {
   const say = t => ContentService.createTextOutput(t).setMimeType(ContentService.MimeType.TEXT);
-  const m = raw.match(/^arivo:\s*(\S+)\s*([\s\S]*)$/), key = PropertiesService.getScriptProperties().getProperty('KUNCI');
-  if (!key || !m || m[1] !== key) return say('Kunci Arivo salah. Salin ulang dari Settings.');
-  if (!m[2]) return say('Arivo tersambung. Teks layarnya belum ikut terkirim.');
+  const key = PropertiesService.getScriptProperties().getProperty('KUNCI'), rest = raw.replace(/^arivo:\s*/, '');
+  if (!key || rest.slice(0, key.length) !== key) return say('Kunci Arivo salah. Salin ulang dari Settings.');
+  const text = rest.slice(key.length).trim(); // kunci boleh menempel dengan teksnya
+  if (!text) return say('Arivo tersambung. Teks layarnya belum ikut terkirim.');
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const r = fromText_(m[2].slice(0, 8000), new Date());
+    const r = fromText_(text.slice(0, 8000), new Date());
     return say(r.added ? r.added + ' draf baru di Arivo.' : r.found ? 'Sudah pernah masuk, tidak dibuat dua kali.' : 'Tidak ada transaksi yang dikenali di layar ini.');
   } catch (x) { return say('Gagal: ' + (x && x.message || x)); } finally { lock.releaseLock(); }
 }
@@ -288,7 +289,8 @@ function parseNotif_(text, accounts) {
   const found = [];
   let app = '';
   for (let i = 0; i < lines.length; i++) {
-    const hit = APPS.find(a => a[0].test(lines[i]) && lines[i].length < 40);
+    // nama bank di dalam kalimat transaksi adalah tujuannya, bukan aplikasi pengirim notifikasi
+    const hit = !new RegExp(AMT, 'i').test(lines[i]) && APPS.find(a => a[0].test(lines[i]) && lines[i].length < 40);
     if (hit) app = hit[1];
     // kalimat notifikasi bisa terpotong jadi dua baris
     const pair = lines[i] + ' ' + (lines[i + 1] || '');

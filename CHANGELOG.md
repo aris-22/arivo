@@ -1,5 +1,10 @@
 # Riwayat perubahan
 
+## Apps Script (26 Des 2026)
+- Transfer GoPay ke rekening sendiri tidak lagi terbaca sebagai pengeluaran dari bank tujuan.
+- Kiriman Shortcut tetap diterima bila kunci menempel dengan teksnya.
+- Batang grafik di PDF laporan bulanan tampil.
+
 ## 1.5.0 (26 Des 2026)
 - Aplikasi bisa dibuka dan mencatat tanpa internet, lalu terkirim saat online.
 - Sinkron jauh lebih ringan: hanya mengambil yang berubah.
