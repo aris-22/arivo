@@ -1,5 +1,37 @@
 # Riwayat perubahan
 
+## 1.10.3 (27 Des 2026)
+
+- Data aman saat Arivo dibuka di dua tab. Ketukan pertama pada hasil pencarian langsung berfungsi. Impor screenshot membaca lebih banyak pola dan memberi tahu nominal yang tidak terbaca. Cadangan dan data yang rusak ditangani. Tanggal jauh ke depan minta konfirmasi. Rentang terbalik ditukar, angka panjang dikecilkan, tombol kembali pindah ke halaman sebelumnya, dan aksesibilitas diperbaiki.
+
+## 1.10.2 (27 Des 2026)
+
+- History landscape: kartu Pemasukan, Pengeluaran, dan Selisih pindah ke kolom kiri dan tetap terlihat saat daftar digulir.
+
+## 1.10.1 (27 Des 2026)
+
+- Panel atas (rentang waktu, filter, unduh, lonceng) kini menempel juga di landscape. Perkiraan akhir ikut menghitung tagihan yang belum dibayar. Tagihan di Bills dan Beranda sama di mode Kalender. Tanggal gajian ikut tersinkron dan dipakai laporan email. Target tabungan tidak putus saat akun bernama sama digabung. Tombol kecil diperbesar.
+
+## 1.10.0 (27 Des 2026)
+
+- Beranda: jatah harian jadi angka besar dengan rincian saat diketuk, dan kini dikurangi tagihan yang belum dibayar serta semua akun target. Grafik memotong hari yang sangat tinggi dan menulis nominalnya. Form Bills dan Budget jadi pop-up. Tab lebih tinggi, tampilan tablet lebih lebar, tanggal ganda di History dihapus. Logo inisial di History dan Reports tampil lagi. Laporan email memakai aturan tabungan yang sama dengan aplikasi.
+
+## 1.9.23 (27 Des 2026)
+
+- Reports: pilih bulan lewat satu daftar di kanan atas; Cash Flow lebih lebar dan nama kategori penuh muncul saat diketuk. Pengaturan: ukuran huruf seragam dan teks tombol dirapikan. Pesan setelah impor menunjuk ke tombol yang benar.
+
+## 1.9.22 (27 Des 2026)
+
+- Portrait: privasi, pengaturan, dan unduh (History dan Reports) pindah ke kanan atas yang tetap menempel, tombol catat jadi ikon +, dan menu bawah tersembunyi saat digulir ke bawah. Pengingat tagihan membuka halaman Bills saat diketuk. Filter dan rentang waktu di History dan Reports jadi ikon yang membuka pop-up.
+
+## 1.9.21 (27 Des 2026)
+
+- Portrait: pengingat pindah ke ikon lonceng di kanan atas. Tombol ⋮ langsung membuka Pengaturan dan selalu tersembunyi saat digulir ke bawah.
+
+## 1.9.20 (27 Des 2026)
+
+- Portrait: tombol menu cukup ikon ⋮ tanpa latar, dan tersembunyi saat layar digulir ke bawah (tetap tampil kalau ada pengingat).
+
 ## 1.9.19 (26 Des 2026)
 
 - Reports: perubahan Selisih ditulis dalam rupiah, bukan persen.

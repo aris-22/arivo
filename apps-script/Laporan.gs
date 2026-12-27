@@ -3,7 +3,7 @@
  * dan disimpan di folder "Laporan" di samping Google Sheets ini.
  * Jalankan aktifkanLaporan() sekali. Tidak ada alamat email atau id di kode ini.
  */
-const GAJIAN = 30; // samakan dengan tanggal gajian di Settings; 1 = bulan kalender
+const GAJIAN = 30; // dipakai hanya bila tanggal gajian belum pernah diubah di Settings aplikasi; 1 = bulan kalender
 
 function aktifkanLaporan() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'laporanBulanan').forEach(t => ScriptApp.deleteTrigger(t));
@@ -11,7 +11,7 @@ function aktifkanLaporan() {
 }
 
 function laporanBulanan() {
-  const today = ymd_(new Date()), r = hitungLaporan_(read_('transaksi').filter(t => t.tanggal && !t.dihapus), state_() || {}, today, GAJIAN);
+  const today = ymd_(new Date()), state = state_() || {}, r = hitungLaporan_(read_('transaksi').filter(t => t.tanggal && !t.dihapus), state, today, gajian_(state));
   const name = 'Arivo Report ' + r.bulan + '.pdf';
   const pdf = Utilities.newBlob(htmlLaporan_(r), 'text/html', 'laporan.html').getAs('application/pdf').setName(name);
   let url = '', masalah = null;
@@ -19,6 +19,7 @@ function laporanBulanan() {
   GmailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Arivo Report ' + r.judul, ringkas_(r) + (url ? '\n\nPDF: ' + url : ''), { attachments: [pdf], name: 'Arivo', htmlBody: htmlEmail_(r, url) });
   if (masalah) throw masalah;
 }
+const gajian_ = state => Number((state.settings || {}).payday) || GAJIAN;
 function simpanLaporan_(name, pdf) {
   const folder = subFolder_('Laporan'), old = folder.getFilesByName(name);
   while (old.hasNext()) old.next().setTrashed(true); // laporan periode yang sama diganti
@@ -46,17 +47,14 @@ const rp_ = n => (n < 0 ? '-' : '') + 'Rp' + String(Math.abs(Math.round(n))).rep
 const persen_ = (a, b) => b ? Math.round(a / b * 100) + '%' : '-';
 const banding_ = (a, b) => !b ? '-' : Math.round(Math.abs(a - b) / b * 100) === 0 ? 'sama' : (a > b ? 'naik ' : 'turun ') + Math.round(Math.abs(a - b) / b * 100) + '%';
 
-// Sama dengan Ledger.summaryTxs di aplikasi: mutasi tabungan bukan pemasukan/pengeluaran
+// Sama dengan Ledger.summaryTxs di aplikasi: hanya transfer ke/dari akun target yang dibaca sebagai tabungan
 function ringkasTabungan_(tx, state) {
-  const low = s => String(s || '').trim().toLowerCase(), names = (state.goals || []).map(g => low(g.name));
   const linked = (state.goals || []).map(g => ((state.accounts || []).find(a => a.id === g.account_id) || {}).name).filter(Boolean);
   const save = (t, v) => Object.assign({}, t, { jenis: 'save', nominal: v });
   return tx.map(t => {
     const tags = String(t.tag || '').split(','); // talangan kantor dan penggantiannya bukan pengeluaran/pemasukan
     if ((t.jenis === 'expense' && tags.indexOf('talangan') >= 0) || (t.jenis === 'income' && tags.indexOf('ganti') >= 0)) return Object.assign({}, t, { jenis: 'claim' });
     if (t.jenis === 'transfer') { const d = (linked.indexOf(t.ke_akun) >= 0 ? 1 : 0) - (linked.indexOf(t.akun) >= 0 ? 1 : 0); return d ? save(t, d * t.nominal) : t; }
-    if (t.jenis === 'expense' && t.kategori === 'Emergency Fund' && linked.indexOf(t.akun) < 0) return save(t, t.nominal);
-    if (t.jenis === 'income' && names.indexOf(low(t.vendor)) >= 0) return save(t, -t.nominal);
     return t;
   });
 }

@@ -15,6 +15,13 @@
   let payday = 30, byPayday = true;
   try { payday = Number(localStorage.getItem('bukukas-payday')) || 30; byPayday = localStorage.getItem('bukukas-calendar') !== '1'; } catch (e) {}
   const cut = () => byPayday ? payday : 1;
+  // Tanggal gajian disimpan bersama data supaya sama di semua perangkat dan di laporan email
+  function usePayday() {
+    if (!db.settings && payday !== 30) db.settings = { payday, t: 1 };
+    const next = db.settings && db.settings.payday; if (!next || next === payday) return false;
+    payday = next; try { localStorage.setItem('bukukas-payday', payday); } catch (e) {}
+    return true;
+  }
   const thisPeriod = () => Ledger.periodOf(today(), cut());
   const dmy = d => new Date(d + 'T00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
   const rangeText = m => { const r = Ledger.periodRange(m, cut()); return `${dmy(r.start)} – ${dmy(r.end)}`; };
@@ -64,10 +71,26 @@
     categories: SEED_CATS.map(c => ({ ...c }))
   });
 
+  // Tab lain di browser yang sama memakai penyimpanan yang sama. Sebelum mengubah atau mengirim apa pun,
+  // ambil dulu isi terbaru supaya catatan dari tab lain tidak tertimpa atau dianggap dihapus.
+  let disk = null, damaged = false;
+  const valid = d => !!d && ['accounts', 'categories', 'transactions'].every(k => Array.isArray(d[k]));
+  function fresh() {
+    let raw = null, d = null;
+    try { raw = localStorage.getItem('bukukas'); } catch (e) {}
+    if (!raw || raw === disk) return false;
+    try { d = JSON.parse(raw); } catch (e) {}
+    if (!valid(d)) return false;
+    disk = raw; db = d; usePayday(); return true;
+  }
   const localStore = {
     async load() {
       let d = null;
-      try { d = JSON.parse(localStorage.getItem('bukukas')); } catch (e) {}
+      try { disk = localStorage.getItem('bukukas'); d = JSON.parse(disk); } catch (e) {}
+      if (disk && !valid(d)) { // data rusak: simpan salinannya, lalu ambil ulang dari Sheets bila tersambung
+        d = null; damaged = true;
+        try { localStorage.removeItem('bukukas-snapshot'); localStorage.setItem('bukukas-rusak', disk); } catch (e) {}
+      }
       if (d) { // lengkapi kategori pada data demo lama tanpa mengubah id
         const RENAME = { 'income:Gaji': 'Salary', 'income:Lainnya': 'Additional Income', 'expense:Lainnya': 'Others' };
         d.categories.forEach(c => { c.name = RENAME[c.kind + ':' + c.name] || c.name; if (c.grp === 'Lainnya') c.grp = 'Others'; });
@@ -84,7 +107,7 @@
       const s = seedRows(), withId = r => ({ ...r, id: crypto.randomUUID() });
       return { accounts: s.accounts.map(withId), categories: s.categories.map(withId), transactions: [], bills: [], budgets: [], goals: [] };
     },
-    persist() { try { localStorage.setItem('bukukas', JSON.stringify(db)); } catch (e) { setTimeout(() => ux && ux.toast(FULL), 50); } if (changed) changed(); },
+    persist() { try { const raw = JSON.stringify(db); localStorage.setItem('bukukas', raw); disk = raw; } catch (e) { setTimeout(() => ux && ux.toast(FULL), 50); } if (changed) changed(); },
     async save(t) {
       if (!t.id) t.id = crypto.randomUUID();
       db.transactions = db.transactions.filter(x => x.id !== t.id).concat(t); this.persist();
@@ -139,6 +162,11 @@
       db.transactions.forEach(t => { if (t.bill_id === id) t.bill_id = t.bill_month = null; }); this.persist();
     }
   };
+
+  Object.keys(localStore).filter(k => k !== 'load' && k !== 'persist').forEach(k => {
+    const run = localStore[k]; localStore[k] = async (...a) => { fresh(); return run.apply(localStore, a); };
+  });
+  localStore.fresh = fresh;
 
   const opt = (sel, rows) => { // pilihan yang sedang aktif dipertahankan
     const id = sel.value, name = sel.selectedOptions[0] && sel.selectedOptions[0].text;
@@ -245,7 +273,7 @@
     $('formTitle').textContent = 'Edit Transaction'; $('del').classList.remove('hide'); $('cancel').classList.remove('hide');
   }
 
-  function txRow(t) {
+  function txRow(t, opt) { // opt.date === false: tanggal sudah ada di judul hari
     const name = (list, id) => (list.find(x => x.id === id) || {}).name || '';
     const goalName = id => name(db.goals, id) || 'Tabungan';
     const acc = name(db.accounts, t.account_id);
@@ -253,7 +281,7 @@
       : t.type === 'adjust' ? 'Penyesuaian saldo' : t.type === 'save' ? `${t.amount < 0 ? 'Tarik dari' : 'Setor ke'} ${goalName(t.goal_id)}` : (t.vendor || name(db.categories, t.category_id));
     const fundAcc = Ledger.fundAccountId(db.goals);
     const fromFund = t.type === 'expense' && !!fundAcc && t.account_id === fundAcc;
-    const sub = [t.date.slice(8) + '/' + t.date.slice(5, 7), t.type === 'transfer' ? 'Transfer' : t.type === 'save' ? `Tabungan · ${acc}` : acc, name(db.categories, t.category_id), t.note, fromFund ? 'pakai Dana Darurat' : '', Ledger.isClaim(t) ? (t.type === 'income' ? 'Penggantian' : Ledger.pendingClaims(db.transactions).some(x => x.id === t.id) ? 'Talangan: menunggu' : 'Talangan: diganti') : ''].filter(Boolean).join(' · ');
+    const sub = [opt && opt.date === false ? '' : t.date.slice(8) + '/' + t.date.slice(5, 7), t.type === 'transfer' ? 'Transfer' : t.type === 'save' ? `Tabungan · ${acc}` : acc, name(db.categories, t.category_id), t.note, fromFund ? 'pakai Dana Darurat' : '', Ledger.isClaim(t) ? (t.type === 'income' ? 'Penggantian' : Ledger.pendingClaims(db.transactions).some(x => x.id === t.id) ? 'Talangan: menunggu' : 'Talangan: diganti') : ''].filter(Boolean).join(' · ');
     const row = el('div', 'row'), left = el('div');
     left.append(el('div', '', title), el('div', 'mute', sub));
     const minus = t.type === 'expense' || t.amount < 0;
@@ -279,6 +307,7 @@
     home.render();
     txPage.render();
     assets.render();
+    ux.fitNums();
     ux.count($('total'), 'total');
     $('vendors').replaceChildren(...[...new Set(history().map(t => t.vendor).filter(Boolean))].map(v => new Option(v)));
   }
@@ -296,7 +325,7 @@
     $('billName').value = b.name; $('billAmount').value = b.amount.toLocaleString('id-ID'); $('billDue').value = b.due; $('billMonthly').checked = b.monthly;
     $('billCat').value = b.category_id; $('billAcc').value = b.account_id;
     $('billCal').href = plan.billCal(b); $('billCal').classList.remove('hide');
-    $('billTitle').textContent = 'Edit Bill'; $('billDel').classList.remove('hide'); $('billCancel').classList.remove('hide'); $('billTitle').scrollIntoView();
+    $('billTitle').textContent = 'Edit Bill'; $('billDel').classList.remove('hide'); $('billCancel').classList.remove('hide'); $('billSheet').classList.remove('hide');
   }
   async function pay(bill, due, btn) { // dua kali ketuk agar tidak tercatat tanpa sengaja
     if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Yakin?'; return; }
@@ -305,7 +334,7 @@
       await store.save({ date: today(), type: 'expense', account_id: bill.account_id, to_account_id: null, amount: bill.amount,
         category_id: bill.category_id, vendor: bill.name, note: 'Tagihan', bill_id: bill.id, bill_month: due.month });
       render(); renderBills();
-    } catch (e) { btn.disabled = false; $('billMsg').textContent = 'Gagal mencatat: ' + e.message; }
+    } catch (e) { btn.disabled = false; $('payMsg').textContent = 'Gagal mencatat: ' + e.message; }
   }
   async function addBill(f) {
     await store.saveBill({ name: f.name.slice(0, 40), amount: f.amount, due: f.due, monthly: true, category_id: f.category_id, account_id: f.account_id });
@@ -313,7 +342,7 @@
   }
   function renderBills() {
     extra.suggestBills(addBill);
-    const now = today(), period = Ledger.periodOf(now, payday), { start, end } = Ledger.periodRange(period, payday);
+    const now = today(), period = Ledger.periodOf(now, cut()), { start, end } = Ledger.periodRange(period, cut()), until = byPayday ? 'gajian' : 'akhir bulan';
     const nextPay = Ledger.addDays(end, 1), unpaid = [], paid = [];
     db.bills.forEach(b => {
       Ledger.billDues(b, end).forEach(d => {
@@ -326,8 +355,8 @@
     const due = unpaid.reduce((a, x) => a + x.b.amount, 0), saldo = Object.values(Ledger.balances(db.accounts, db.transactions)).reduce((a, b) => a + b, 0);
     const info = el('div', 'grid split');
     const stat = (label, value, cls) => { const c = el('div'); c.append(el('div', 'mute', label), el('div', cls || 'big', value)); return c; };
-    info.append(stat('Gajian berikutnya', `${Ledger.daysBetween(now, nextPay)} hari lagi (${dmy(nextPay)})`), stat('Saldo setelah tagihan', rp(saldo - due), 'big' + (saldo < due ? ' out' : '')));
-    $('billSummary').replaceChildren(el('div', 'mute', 'Belum dibayar sampai gajian'), el('div', 'hero', rp(due)), info);
+    info.append(stat(byPayday ? 'Gajian berikutnya' : 'Periode berikutnya', `${Ledger.daysBetween(now, nextPay)} hari lagi (${dmy(nextPay)})`), stat('Saldo setelah tagihan', rp(saldo - due), 'big' + (saldo < due ? ' out' : '')));
+    $('billSummary').replaceChildren(el('div', 'mute', `Belum dibayar sampai ${until}`), el('div', 'hero', rp(due)), info);
 
     const row = (b, sub, cls, right) => {
       const r = el('div', 'row'), left = el('div');
@@ -337,7 +366,7 @@
     $('billList').replaceChildren(...(unpaid.length ? unpaid.map(({ b, d }) => {
       const n = Ledger.daysBetween(now, d.date), btn = el('button', 'pay', 'Bayar'); btn.type = 'button'; btn.onclick = () => pay(b, d, btn);
       return row(b, `${dmy(d.date)} · ${n < 0 ? `terlambat ${-n} hari` : n ? `${n} hari lagi` : 'hari ini'}`, n < 0 ? 'out' : 'mute', btn);
-    }) : [el('p', 'mute', db.bills.length ? 'Semua tagihan sampai gajian sudah dibayar.' : 'Belum ada tagihan. Tambahkan di bawah.')]));
+    }) : [el('p', 'mute', db.bills.length ? `Semua tagihan sampai ${until} sudah dibayar.` : 'Belum ada tagihan. Ketuk + Tambah tagihan.')]));
     $('billPaid').replaceChildren(...paid.map(({ b, t }) => row(b, `Dibayar ${dmy(t.date)}`, 'in', el('div', 'in', '✓'))));
     // Periode berikutnya: bisa dibayar lebih awal, tetap tercatat untuk bulan tagihannya
     const later = [];
@@ -419,6 +448,14 @@
   }
   addEventListener('resize', () => requestAnimationFrame(balanceReport));
 
+  // Daftar bulan untuk drilldown: dari transaksi pertama sampai periode berjalan
+  function monthOptions(txs, m) {
+    const now = thisPeriod(), first = txs.reduce((a, t) => t.period < a ? t.period : a, m < now ? m : now), list = [];
+    for (let x = m > now ? m : now; x >= first && list.length < 120; x = Ledger.shiftMonth(x, -1)) list.push(x);
+    $('rPick').replaceChildren(...list.map(x => { const o = el('option', '', monthName(x)); o.value = x; return o; }));
+    $('rPick').value = m;
+  }
+
   function renderReport() {
     const data = !useSample ? db : Charts.sample(db, today().slice(0, 7));
     const win = reportWindow(data), { m, prevM, custom } = win;
@@ -427,7 +464,7 @@
     const rangeFor = x => x === m ? { start: win.start, end: win.end } : x === prevM ? { start: win.prevStart, end: win.prevEnd } : Ledger.periodRange(x, cut());
     [...$('rChips').children].forEach(b => { b.classList.toggle('on', b.dataset.v === rRange); b.setAttribute('aria-pressed', b.dataset.v === rRange); });
     $('rCustom').classList.toggle('hide', rRange !== 'custom');
-    $('rMonth').parentElement.classList.toggle('hide', custom); $('cycle').classList.toggle('hide', custom);
+    $('rPick').classList.toggle('hide', custom); monthOptions(all, m); $('cycle').classList.toggle('hide', custom);
     $('rRange').textContent = custom ? `${fullDay(win.start)} – ${fullDay(win.end)} · ${Ledger.daysBetween(win.start, win.end) + 1} hari` : rangeText(m);
     $('cycle').children[0].textContent = `Gajian (tgl ${payday})`;
     [...$('cycle').children].forEach(x => x.classList.toggle('on', (x.dataset.v === 'pay') === byPayday));
@@ -490,16 +527,20 @@
     const elapsed = now > end ? length : now < start ? 0 : Ledger.daysBetween(start, now) + 1, left = length - elapsed;
     const spentDays = Array.from({ length: elapsed }, (_, i) => Ledger.addDays(start, i));
     const routineSum = txs.filter(t => t.period === m && routine(t)).reduce((x, t) => x + t.amount, 0), avg = elapsed ? routineSum / elapsed : 0;
+    // Proyeksi: tagihan dihitung sendiri, jadi pembayaran tagihan tidak ikut dirata-rata
+    const daily = elapsed ? txs.filter(t => t.period === m && routine(t) && !t.bill_id).reduce((x, t) => x + t.amount, 0) / elapsed : 0;
     const tile = (icon, label, value, note, warn) => { const c = el('div', 'card kpi' + (warn ? ' warn' : '')); c.append(el('div', 'mute', `${icon} ${label}`), el('div', 'big', value), el('div', 'mute', note)); return c; };
     const tiles = [tile('📆', 'Rutin per hari', rp(Math.round(avg)), 'tanpa sewa & dana darurat')];
     // Jatah harian memakai rumus yang sama dengan Beranda, hari ini ikut dihitung
-    const { budget: cap, rest: capLeft, perDay: safe, left: daysLeft } = Ledger.safeDaily(useSample ? { ...data, budgets: [] } : data, s.expense, now, end);
+    const safeInfo = Ledger.safeDaily(useSample ? { ...data, budgets: [], bills: [] } : data, s.expense, now, end), { budget: cap, rest: capLeft, perDay: safe, left: daysLeft } = safeInfo;
     if (!custom && left > 0 && elapsed) {
-      tiles.push(tile('🔮', 'Perkiraan akhir', rp(Math.round((s.expense + avg * left) / 1000) * 1000), `${left} hari lagi`),
-        tile(safe > 0 ? '🟢' : '⚠️', 'Aman per hari', rp(safe), safe > 0 ? `${cap ? 'dari sisa anggaran' : 'di luar Dana Darurat'}, sampai ${dmy(end)}` : cap && capLeft <= 0 ? 'pengeluaran melebihi anggaran' : 'saldo di luar Dana Darurat habis', safe <= 0));
+      tiles.push(tile('🔮', 'Perkiraan akhir', rp(Math.round((s.expense + safeInfo.allBills + daily * left) / 1000) * 1000), `${left} hari lagi${safeInfo.allBills ? ', termasuk tagihan' : ''}`),
+        tile(safe > 0 ? '🟢' : '⚠️', 'Aman per hari', rp(safe), safe > 0 ? `setelah tabungan & tagihan, sampai ${dmy(end)}` : cap && capLeft <= 0 ? 'pengeluaran melebihi anggaran' : 'habis untuk tabungan & tagihan', safe <= 0));
     }
     tiles.push(tile('🌱', 'Hari tanpa belanja', `${spentDays.filter(d => !txs.some(t => t.type === 'expense' && t.date === d)).length} hari`, `dari ${elapsed} hari berjalan`));
     $('kpis').replaceChildren(...tiles);
+    const showSafe = !custom && left > 0 && elapsed; $('safeBox').classList.toggle('hide', !showSafe);
+    if (showSafe) $('safeRows').replaceChildren(...Ledger.safeLines(safeInfo, data.goals).map(([name, v]) => { const l = el('div', 'line'); l.append(el('span', '', name), el('span', 'num', rp(v))); return l; }));
 
     const sums = Array(7).fill(0), counts = Array(7).fill(0);
     spentDays.forEach(d => {
@@ -522,10 +563,10 @@
     // Rekomendasi berbasis aturan (bukan AI), paling mendesak dulu
     const tips = [], margin = s.income - s.expense, ongoing = left > 0;
     const round = v => rp(Math.round(v / 1000) * 1000);
-    if (s.income && margin < 0) tips.push(['⚠️', `Pengeluaran sudah ${rp(-margin)} di atas pemasukan. Tunda belanja yang bisa menunggu${ongoing ? ' sampai gajian' : ''}.`]);
+    if (s.income && margin < 0) tips.push(['⚠️', `Pengeluaran sudah ${rp(-margin)} di atas pemasukan. Tunda belanja yang bisa menunggu${ongoing ? ` sampai ${byPayday ? 'gajian' : 'akhir bulan'}` : ''}.`]);
     else if (ongoing && elapsed && safe > 0) {
-      tips.push(safe < avg ? ['⚠️', `Rem belanja: batasi ${round(safe)} per hari sampai gajian. Rata-rata rutin Anda ${round(avg)}.`]
-        : ['✅', `Masih aman. Jaga di bawah ${round(safe)} per hari sampai gajian (${daysLeft} hari termasuk hari ini).`]);
+      tips.push(safe < avg ? ['⚠️', `Rem belanja: batasi ${round(safe)} per hari sampai ${byPayday ? 'gajian' : 'akhir bulan'}. Rata-rata rutin Anda ${round(avg)}.`]
+        : ['✅', `Masih aman. Jaga di bawah ${round(safe)} per hari sampai ${byPayday ? 'gajian' : 'akhir bulan'} (${daysLeft} hari termasuk hari ini).`]);
     }
     const sums_ = {};
     txs.filter(t => t.period === m && routine(t)).forEach(t => { const n = cat(t.category_id).name; sums_[n] = (sums_[n] || 0) + t.amount; });
@@ -613,10 +654,18 @@
     $('trendRead').textContent = `${monthName(last)}: masuk ${rp(t6.income)}, keluar ${rp(t6.expense)}`;
   }
 
+  let page = '', popping = false;
+  addEventListener('popstate', ev => {
+    if (!page) return;
+    if (window.closeTopSheet && window.closeTopSheet()) return void window.history.pushState({ v: page }, ''); // lembar yang terbuka ditutup dulu
+    popping = true; show((ev.state && ev.state.v) || 'home'); popping = false;
+  });
   function show(v) {
     if (v === 'add' && view !== 'add') back = view || 'home';
     if (v !== 'add' && view === 'add' && editing) reset();
     view = v;
+    // Tombol kembali browser: satu langkah per halaman
+    if (v !== 'add' && v !== page) { if (!popping) try { window.history[page ? 'pushState' : 'replaceState']({ v }, ''); } catch (e) {} page = v; }
     if (v !== 'add') [...$('nav').children].forEach(x => x.classList.toggle('on', x.dataset.v === v));
     $('nav').classList.remove('hide');
     $('app').classList.toggle('hide', v !== 'add'); document.body.classList.toggle('modal', v === 'add');
@@ -626,11 +675,11 @@
     if (v === 'report') { $('pdfMsg').textContent = ''; renderReport(); }
     if (v === 'bills') { resetBill(); renderBills(); }
     if (['home', 'history', 'assets', 'settings'].includes(v) && home) { if (v === 'assets') assets.close(); if (v === 'settings') $('payday').value = payday; render(); }
-    if (ux) ux.fab();
+    if (ux) { ux.fab(); ux.fitNums(); }
     fitDock();
     if (v === 'home' && home) home.fit();
     if (v === 'assets' && assets) assets.auto();
-    if (!returning) scrollTo(0, 0);
+    if (!returning) { scrollTo(0, 0); document.body.classList.remove('navgone'); }
   }
   // Tinggi dock dipakai beranda dan toast
   const fitDock = () => document.documentElement.style.setProperty('--dock', $('dock').offsetHeight + 6 + 'px');
@@ -644,13 +693,50 @@
   const openHistory = preset => { txPage.open(preset); show('history'); };
   $('accManage').onclick = () => show('settings');
   const portrait = matchMedia('(orientation:portrait)');
-  $('settingsBtn').onclick = () => { if (!portrait.matches) return show('settings'); $('quickMenu').classList.toggle('hide'); };
-  $('qmSettings').onclick = () => { $('quickMenu').classList.add('hide'); show('settings'); };
-  document.addEventListener('click', ev => { if (!ev.target.closest('#quickMenu,#settingsBtn')) $('quickMenu').classList.add('hide'); });
+  $('settingsBtn').onclick = () => show('settings');
+  $('bellBtn').onclick = () => { closePops('quickMenu'); $('quickMenu').classList.toggle('hide'); };
+  // Portrait: privasi dan pengaturan pindah ke header; landscape: kembali ke dock
+  const closePops = except => {
+    ['timePop', 'rTimePop', 'filterBox', 'quickMenu'].forEach(id => { if (id !== except) $(id).classList.add('hide'); });
+    $('filterBtn').setAttribute('aria-expanded', !$('filterBox').classList.contains('hide'));
+  };
+  // Rentang, filter, dan unduh selalu di panel atas; privasi dan pengaturan pindah ke dock saat landscape
+  $('rTimeBtn').after($('filterBtn'), $('txCsv'), $('pdfBtn'));
+  $('timePop').append($('rangeChips'), $('customRange'));
+  $('rTimePop').append($('rChips'), $('rCustom'), $('cycle'));
+  $('quickMenu').before($('filterBox'));
+  const placeButtons = () => {
+    if (portrait.matches) $('headBtns').append($('privacy'), $('settingsBtn'));
+    else { $('actions').prepend($('privacy')); $('actions').append($('settingsBtn')); document.body.classList.remove('navgone'); }
+    closePops(); fitDock();
+  };
+  $('timeBtn').onclick = () => { closePops('timePop'); $('timePop').classList.toggle('hide'); };
+  $('rTimeBtn').onclick = () => { closePops('rTimePop'); $('rTimePop').classList.toggle('hide'); };
+  // Memilih rentang (selain atur sendiri) langsung menutup pop-up
+  ['rangeChips', 'rChips'].forEach(id => $(id).addEventListener('click', ev => {
+    const b = ev.target.closest('button');
+    if (b && b.dataset.v !== 'custom') closePops();
+  }));
+  portrait.addEventListener('change', placeButtons);
+  placeButtons();
+  let lastY = 0;
+  addEventListener('scroll', () => {
+    const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight));
+    if (y > 8 && Math.abs(y - lastY) < 8) return;
+    document.body.classList.toggle('navgone', portrait.matches && y > 8 && y > lastY);
+    lastY = y;
+  }, { passive: true });
+  // composedPath: isi pop-up bisa digambar ulang saat diklik
+  const POPS = { quickMenu: 'bellBtn', timePop: 'timeBtn', rTimePop: 'rTimeBtn', filterBox: 'filterBtn' };
+  document.addEventListener('click', ev => {
+    const path = ev.composedPath(), open = Object.keys(POPS).find(id => path.includes($(id)) || path.includes($(POPS[id])));
+    closePops(open);
+  });
   $('nav').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.v === 'history') txPage.open({}); show(b.dataset.v); };
   $('by').onclick = e => { if (e.target.dataset.v) { rBy = e.target.dataset.v; renderReport(); } };
   $('kind').onclick = e => { if (e.target.dataset.v) { rKind = e.target.dataset.v; renderReport(); } };
   $('rMonth').onchange = () => { if (!$('rMonth').value) $('rMonth').value = thisPeriod(); renderReport(); };
+  $('rPick').onchange = () => { $('rMonth').value = $('rPick').value; renderReport(); };
   $('prev').onclick = () => { $('rMonth').value = Ledger.shiftMonth($('rMonth').value, -1); renderReport(); };
   $('next').onclick = () => { $('rMonth').value = Ledger.shiftMonth($('rMonth').value, 1); renderReport(); };
   $('sampleBtn').onclick = () => { useSample = !useSample; if (useSample) $('rMonth').value = thisPeriod(); renderReport(); };
@@ -684,12 +770,22 @@
   $('payday').onchange = () => {
     payday = Math.min(31, Math.max(1, Math.round(Number($('payday').value)) || 30));
     try { localStorage.setItem('bukukas-payday', payday); } catch (x) {}
+    const picked = payday; fresh(); payday = picked; db.settings = { payday, t: Date.now() }; store.persist();
+    try { localStorage.setItem('bukukas-payday', payday); } catch (x) {}
     $('rMonth').value = thisPeriod(); renderBills(); render();
   };
-  $('billCancel').onclick = resetBill;
+  // Form Bills dan Budget tampil sebagai pop-up
+  const popup = (id, on) => $(id).classList.toggle('hide', !on);
+  $('billAdd').onclick = () => { resetBill(); popup('billSheet', true); };
+  $('budgetAdd').onclick = () => { $('budgetMsg').textContent = ''; popup('budgetSheet', true); };
+  $('ruleAdd').onclick = () => { $('ruleMsg').textContent = ''; popup('ruleSheet', true); };
+  $('goalAdd').onclick = () => { plan.resetGoal(); popup('goalSheet', true); };
+  document.querySelectorAll('.formSheet').forEach(s => s.addEventListener('click', ev => { if (ev.target === s || ev.target.closest('[data-close]')) s.classList.add('hide'); }));
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') document.querySelectorAll('.formSheet').forEach(s => s.classList.add('hide')); });
+  $('billCancel').onclick = () => { resetBill(); popup('billSheet', false); };
   $('billDel').onclick = async () => {
     if ($('billDel').textContent === 'Hapus tagihan') return void ($('billDel').textContent = 'Ketuk lagi untuk menghapus');
-    try { await store.removeBill(editBill.id); resetBill(); renderBills(); } catch (e) { $('billMsg').textContent = 'Gagal menghapus: ' + e.message; }
+    try { await store.removeBill(editBill.id); resetBill(); popup('billSheet', false); renderBills(); ux.toast('Tagihan dihapus'); } catch (e) { $('billMsg').textContent = 'Gagal menghapus: ' + e.message; }
   };
   $('billForm').onsubmit = async ev => {
     ev.preventDefault();
@@ -699,7 +795,7 @@
     const b = { name, amount, due: $('billDue').value, monthly: $('billMonthly').checked, category_id: $('billCat').value, account_id: $('billAcc').value };
     if (editBill) b.id = editBill.id;
     const btn = ev.submitter; btn.disabled = true;
-    try { await store.saveBill(b); resetBill(); renderBills(); }
+    try { await store.saveBill(b); resetBill(); popup('billSheet', false); renderBills(); ux.toast('Tagihan tersimpan'); }
     catch (e) { $('billMsg').textContent = 'Gagal menyimpan: ' + e.message; }
     finally { btn.disabled = false; }
   };
@@ -708,8 +804,8 @@
   $('date').addEventListener('change', () => plan.hint());
   $('account').addEventListener('change', () => plan.hint());
   async function start() {
-    db = await store.load();
-    plan = Plan({ $, el, rp, today, cut, history, checkDue: () => checkDue(), openCheck: () => openCheck(), db: () => db, store: () => store, type: () => type, editingId: () => editing && editing.id,
+    db = await store.load(); usePayday();
+    plan = Plan({ $, el, rp, today, cut, history, checkDue: () => checkDue(), openCheck: () => openCheck(), openBills: () => show('bills'), db: () => db, store: () => store, type: () => type, editingId: () => editing && editing.id,
       refresh: () => render(),
       fill: f => {
         show('add'); reset(); setType(f.type); $('date').value = f.date; $('vendor').value = f.vendor; $('amount').value = f.amount.toLocaleString('id-ID');
@@ -777,7 +873,7 @@
     home = Home({ $, el, rp, today, cut, db: () => db, show, openHistory, row: txRow, count: (n, k) => ux.count(n, k) });
     Manage({ $, db: () => db, store: () => store, changed: () => {
       opt($('account'), db.accounts); opt($('to'), db.accounts); $('to').selectedIndex = Math.min(1, db.accounts.length - 1);
-      reset(); resetBill(); plan.fillScopes(); plan.renderGoals(); render();
+      reset(); if ($('billSheet').classList.contains('hide')) resetBill(); plan.fillScopes(); plan.renderGoals(); render();
     } });
     // Kartu e-Money sebagai akun sendiri: top up = transfer, pemakaian = pengeluaran
     const card = () => db.accounts.find(a => Livin.isEmoney(a.name));
@@ -797,11 +893,13 @@
       if (!res.ok) throw new Error('server menjawab ' + res.status);
       return res.json();
     };
-    const redraw = () => { opt($('account'), db.accounts); opt($('to'), db.accounts); plan.fillScopes(); plan.renderGoals(); render(); };
+    const redraw = () => { opt($('account'), db.accounts); opt($('to'), db.accounts); plan.fillScopes(); plan.renderGoals(); render(); if (view === 'bills' && $('billSheet').classList.contains('hide')) renderBills(); if (view === 'budget') plan.renderBudgets(); if (view === 'report') renderReport(); };
+    const catchUp = () => { if (importer) importer.reload(); if (fresh()) redraw(); };
+    addEventListener('storage', catchUp); addEventListener('pageshow', catchUp);
     // Data dan snapshot harus berpasangan. Snapshot lebih baru dari data akan dibaca sebagai "dihapus di sini".
     const keepBoth = snap => {
       const data = JSON.stringify(db), old = localStorage.getItem('bukukas-snapshot');
-      const put = () => { localStorage.setItem('bukukas', data); keepJson('bukukas-snapshot', snap); return true; };
+      const put = () => { localStorage.setItem('bukukas', data); disk = data; keepJson('bukukas-snapshot', snap); return true; };
       try { return put(); } catch (e) {}
       try { localStorage.removeItem('bukukas-snapshot'); return put(); } catch (e) {}
       try { if (old) localStorage.setItem('bukukas-snapshot', old); } catch (e) {}
@@ -813,14 +911,17 @@
       if (busy) return void (again = true);
       busy = true; clearTimeout(timer); note('Menyinkronkan…');
       try {
+        if (fresh()) redraw();
         const before = JSON.stringify(db), res = await Sync.run({ ...JSON.parse(before), logos: Brand.all() }, loadJson('bukukas-snapshot'), call);
+        if (fresh()) redraw();
         if (JSON.stringify(db) !== before) { // ada perubahan saat menunggu: jangan ditimpa, ulangi
           keepJson('bukukas-snapshot', Sync.snapshotOf(JSON.parse(before), loadJson('bukukas-snapshot'))); changed(); return;
         }
         try { Brand.use(res.db.logos); } catch (e) { note('Penyimpanan penuh, sebagian logo tidak tersimpan.'); }
         delete res.db.logos; // logo disimpan sendiri oleh Brand
         db = res.db;
-        const saved = keepBoth(res.snap);
+        const moved = usePayday(), saved = keepBoth(res.snap);
+        if (moved) { $('rMonth').value = thisPeriod(); if (view === 'report') renderReport(); if (view === 'bills') renderBills(); if (view === 'settings') $('payday').value = payday; }
         redraw();
         importer.add(res.drafts.map(r => Sync.toDraft(r, db)));
         note((saved ? '' : 'Penyimpanan perangkat penuh, data terbaru hanya ada di Sheets. ') + `Tersinkron ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Kirim ${res.sent}, hapus ${res.removed}, ${res.drafts.length} draf menunggu.${res.skipped ? ` ${res.skipped} baris di Sheet dilewati karena tanggal, akun, atau nominalnya belum benar.` : ''}`);
@@ -878,17 +979,18 @@
       if (done) { sessionStorage.removeItem('arivo-dev-mirror'); setTimeout(() => ux.toast(done), 600); }
     }
     $('syncOff').onclick = () => { keepJson('bukukas-sync', null); keepJson('bukukas-snapshot', null); $('syncUrl').value = $('syncKey').value = ''; note('Sambungan diputus. Data di perangkat ini tetap ada.'); };
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { catchUp(); syncNow(); } });
     setTimeout(syncNow, 300);
     Phone({ $, el, config: loadSync, online: () => syncNow() });
     const discard = sources => { if (sources.length && loadSync()) call('rejectDrafts', { sumber: sources }).catch(e => note('Gagal membuang draf di server: ' + e.message)); };
     importer = Importer({ $, el, ensureCard, discard, db: () => db, store: () => store, history, refresh: () => render() });
     $('login').classList.add('hide'); $('rMonth').value = thisPeriod(); show('home');
+    if (damaged) ux.toast(loadSync() ? 'Data di perangkat ini rusak. Mengambil ulang dari Google Sheets.' : 'Data di perangkat ini rusak dan tidak terbaca. Pulihkan dari cadangan di Settings > Impor & ekspor data.', null, 15000);
     $('types').replaceChildren(...Object.entries(TYPES).filter(([t]) => t !== 'save').map(([t, label]) => {
       const b = el('button', '', label); b.type = 'button'; b.dataset.t = t; b.onclick = () => setType(t); return b;
     }));
     opt($('account'), db.accounts); opt($('to'), db.accounts); $('to').selectedIndex = 1; plan.renderGoals();
-    reset(); resetBill(); render();
+    reset(); if ($('billSheet').classList.contains('hide')) resetBill(); render();
   }
 
   // Vendor yang pernah dipakai mengisi kategori otomatis
@@ -905,6 +1007,7 @@
     if ($('del').textContent === 'Hapus') return void ($('del').textContent = 'Ketuk lagi untuk menghapus');
     try { const gone = editing; await ux.remove(gone); reset(); leaveForm(); } catch (e) { $('msg').textContent = 'Gagal menghapus: ' + e.message; }
   };
+  let sureDate = '';
   $('form').onsubmit = async ev => {
     ev.preventDefault(); $('msg').textContent = '';
     const raw = $('amount').value.trim(), neg = type === 'adjust' && raw.startsWith('-');
@@ -921,6 +1024,12 @@
     if (type === 'save') {
       if (!$('goal').value) return void ($('msg').textContent = 'Buat target tabungan dulu di menu Budget.');
       if ($('saveDir').value === 'out') amount = -amount;
+    }
+    const when = $('date').value, ahead = Ledger.daysBetween(today(), when);
+    if (when < '2000-01-01') return void ($('msg').textContent = 'Tahunnya tidak valid. Periksa tanggalnya.');
+    if (ahead > 31 && sureDate !== when && !(editing && editing.date === when)) { // biasanya salah ketik tahun
+      sureDate = when;
+      return void ($('msg').textContent = `Tanggalnya ${new Date(when + 'T00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}, masih ${ahead} hari lagi. Kalau benar, ketuk Simpan sekali lagi.`);
     }
     const fee = type === 'transfer' && !editing && $('fee').value.trim() ? Ledger.parseAmount($('fee').value.trim()) : 0;
     if (fee === null) return void ($('msg').textContent = 'Biaya admin tidak valid.');
@@ -945,7 +1054,7 @@
         await store.save({ date: t.date, type: 'expense', account_id: t.account_id, to_account_id: null, amount: fee, category_id: feeCat.id, vendor: 'Biaya transfer', note: '' });
       }
       const added = db.transactions.filter(x => !had.has(x.id)).map(x => x.id);
-      reset(); render(); leaveForm();
+      sureDate = ''; reset(); render(); leaveForm();
       ux.toast(`${before ? 'Perubahan disimpan' : 'Tersimpan'} · ${rp(Math.abs(t.amount))}`,
         before ? () => store.save(before) : async () => { for (const id of added) await store.remove(id); }); }
     catch (e) { $('msg').textContent = 'Gagal menyimpan: ' + e.message; }
