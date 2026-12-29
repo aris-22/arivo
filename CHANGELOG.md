@@ -1,5 +1,30 @@
 # Riwayat perubahan
 
+## 1.12.0 (29 Des 2026)
+
+- Hapus transaksi kini selalu minta konfirmasi, termasuk saat baris digeser.
+- Transactions: tombol "Pilih" untuk menghapus banyak transaksi sekaligus, bisa diurungkan.
+- Menghapus bagian teman yang sudah lunas ikut menghapus catatan pembayarannya.
+- Draf uang masuk yang nominalnya sama dengan utang teman punya tombol "Bayaran dari ...", jadi tidak terhitung pemasukan.
+
+## 1.11.3 (29 Des 2026)
+
+- Patungan dirapikan: keterangan bayaran teman tidak lagi berulang, dan nama teman tidak muncul sebagai saran belanja atau saran tagihan.
+- Label patungan di filter History dan PDF Reports kini dibedakan dari talangan kantor.
+
+## 1.11.2 (29 Des 2026)
+
+- Bagian teman di patungan kini dilunasi lewat tombol "Catat pembayaran", jadi uangnya selalu masuk ke saldo.
+- Patungan memberi peringatan kalau pengeluaran yang sama sepertinya sudah dicatat.
+
+## 1.11.1 (29 Des 2026)
+
+- Versi DEV kini hanya bisa tersambung ke Sheet Arivo Dev. Sambungan ke Sheet lain diputus sendiri, supaya percobaan tidak masuk ke data asli.
+
+## 1.11.0 (29 Des 2026)
+
+- Patungan: isi total dan bayaran tiap teman, lalu Arivo mencatat jatah Anda sebagai pengeluaran dan sisanya sebagai pindah uang antar akun, termasuk kembalian. Teman yang belum bayar muncul di Beranda. Draf bisa dibuang satu per satu.
+
 ## 1.10.8 (29 Des 2026)
 
 - Shortcut iPhone: rincian transaksi dari riwayat GoPay kini terbaca (bayar merchant, transfer ke orang, dan tarik tunai). Tarik tunai menjadi Transfer ke Cash, dan pesan transfer masuk ke catatan. Perlu `Code.gs` versi ini di Apps Script (Versi baru).

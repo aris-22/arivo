@@ -61,7 +61,7 @@
   const keepJson = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch (e) {} };
   const loadSync = () => loadJson('bukukas-sync');
   const FULL = 'Penyimpanan perangkat penuh, perubahan belum tersimpan di sini.';
-  let claims = { renderBanner() {} };
+  let claims = { renderBanner() {} }, split = { renderBanner() {} };
   let changed = null, checkDue = () => false, openCheck = null;
   let plan = null, ux = null, home = null, extra = null, txPage = null, assets = null, io = null, back = 'home';
   let db = { accounts: [], categories: [], transactions: [], bills: [], budgets: [], goals: [] }, type = 'expense', editing = null, store;
@@ -188,8 +188,9 @@
   }
 
   // Saran isi cepat dari riwayat: pasangan vendor + kategori yang paling sering, dengan nominal yang biasa
+  // Baris bagian teman tidak ikut: itu nama orang, bukan kebiasaan belanja
   function history() {
-    return db.transactions;
+    return db.transactions.filter(t => !(t.tags || []).includes('teman'));
   };
   function suggest() {
     const box = $('suggest'), q = $('vendor').value.trim().toLowerCase(), typed = Ledger.parseAmount($('amount').value.trim());
@@ -226,8 +227,18 @@
   // Centang talangan: pada pengeluaran "Diganti kantor", pada pemasukan "penggantian dari kantor"
   function claimFields() {
     $('claimWrap').classList.toggle('hide', type !== 'expense' && type !== 'income');
-    $('claimLabel').textContent = type === 'income' ? 'Ini penggantian dari kantor' : 'Diganti kantor';
-    $('claimPaidWrap').classList.toggle('hide', !(type === 'expense' && $('claim').checked && editing));
+    const friend = !!editing && (editing.tags || []).includes('teman');
+    $('claimLabel').textContent = friend ? (type === 'income' ? 'Ini bayaran patungan dari teman' : 'Bagian teman (patungan)') : type === 'income' ? 'Ini penggantian dari kantor' : 'Diganti kantor';
+    $('splitOpen').classList.toggle('hide', type !== 'expense' || !!editing);
+    $('claimPaidWrap').classList.toggle('hide', !(type === 'expense' && $('claim').checked && editing && !friend));
+    // Bagian teman: lunas hanya lewat "Catat pembayaran", supaya uangnya selalu ikut masuk ke saldo
+    const owed = friend && type === 'expense' && $('claim').checked, paid = owed && split.paymentOf(editing);
+    $('friendPayWrap').classList.toggle('hide', !owed);
+    if (owed) {
+      $('friendPayInfo').textContent = paid ? `✅ Sudah dibayar ${rp(paid.amount)} ke ${(db.accounts.find(a => a.id === paid.account_id) || {}).name || 'akun'}, ${dmy(paid.date)}`
+        : (editing.tags || []).includes('cair') ? 'Ditandai lunas, tapi uang masuknya belum tercatat.' : 'Belum dibayar teman.';
+      $('friendPay').classList.toggle('hide', !!paid);
+    }
   }
   function setType(t) {
     type = t; $('form').dataset.type = t;
@@ -244,9 +255,11 @@
 
   function claimTags() {
     const old = (editing && editing.tags) || [], rest = old.filter(x => x !== 'talangan' && x !== 'ganti' && x !== 'cair' && !x.startsWith('cair:'));
-    if (!$('claim').checked) return rest;
+    if (!$('claim').checked) return rest.filter(x => x !== 'teman');
     if (type === 'income') return rest.concat('ganti');
     if (type !== 'expense') return rest;
+    // Status bayar bagian teman tidak diubah dari form; diambil dari data terbaru karena bisa berubah lewat sinkron
+    if (rest.includes('teman')) return rest.concat('talangan', ((db.transactions.find(x => x.id === editing.id) || editing).tags || []).filter(x => x === 'cair' || x.startsWith('cair:')));
     if (!editing || !$('claimPaid').checked) return rest.concat('talangan');
     const paid = !Ledger.pendingClaims(db.transactions).some(x => x.id === editing.id) && old.find(x => x.startsWith('cair:'));
     return rest.concat('talangan', paid || 'cair');
@@ -255,7 +268,7 @@
     editing = null; $('vendor').value = $('amount').value = $('note').value = $('fee').value = '';
     $('claim').checked = $('claimPaid').checked = false;
     $('date').value = today(); $('formTitle').textContent = 'New Transaction';
-    $('del').classList.add('hide'); $('cancel').classList.add('hide'); $('del').textContent = 'Hapus';
+    $('del').classList.add('hide'); $('cancel').classList.add('hide');
     [...$('types').children].forEach(b => b.disabled = false);
     $('feeWrap').classList.remove('hide');
     setType(type === 'adjust' ? 'expense' : type);
@@ -282,7 +295,7 @@
       : t.type === 'adjust' ? 'Penyesuaian saldo' : t.type === 'save' ? `${t.amount < 0 ? 'Tarik dari' : 'Setor ke'} ${goalName(t.goal_id)}` : (t.vendor || name(db.categories, t.category_id));
     const fundAcc = Ledger.fundAccountId(db.goals);
     const fromFund = t.type === 'expense' && !!fundAcc && t.account_id === fundAcc;
-    const sub = [opt && opt.date === false ? '' : t.date.slice(8) + '/' + t.date.slice(5, 7), t.type === 'transfer' ? 'Transfer' : t.type === 'save' ? `Tabungan · ${acc}` : acc, name(db.categories, t.category_id), t.note, fromFund ? 'pakai Dana Darurat' : '', Ledger.isClaim(t) ? (t.type === 'income' ? 'Penggantian' : Ledger.pendingClaims(db.transactions).some(x => x.id === t.id) ? 'Talangan: menunggu' : 'Talangan: diganti') : ''].filter(Boolean).join(' · ');
+    const sub = [opt && opt.date === false ? '' : t.date.slice(8) + '/' + t.date.slice(5, 7), t.type === 'transfer' ? 'Transfer' : t.type === 'save' ? `Tabungan · ${acc}` : acc, name(db.categories, t.category_id), t.note, fromFund ? 'pakai Dana Darurat' : '', Ledger.isClaim(t) ? (t.tags.includes('teman') ? (t.type === 'income' ? (/^bayar patungan/i.test(t.note || '') ? '' : 'Bayar patungan') : Ledger.friendPending(db.transactions).some(x => x.id === t.id) ? 'Teman: belum bayar' : 'Teman: sudah bayar') : t.type === 'income' ? 'Penggantian' : Ledger.pendingClaims(db.transactions).some(x => x.id === t.id) ? 'Talangan: menunggu' : 'Talangan: diganti') : ''].filter(Boolean).join(' · ');
     const row = el('div', 'row'), left = el('div');
     left.append(el('div', '', title), el('div', 'mute', sub));
     const minus = t.type === 'expense' || t.amount < 0;
@@ -290,6 +303,12 @@
     const c = db.categories.find(x => x.id === t.category_id) || {}, who = el('div', 'who');
     who.append((t.type === 'expense' || t.type === 'income') && Brand.badge(t.vendor) || el('span', 'tile', t.type === 'transfer' ? '🔁' : t.type === 'save' ? '🎯' : t.type === 'adjust' ? '✏️' : Charts.icon(c.name, c.grp)), left);
     row.append(who, el('div', cls + ' num', (t.type === 'transfer' || t.type === 'save' ? '' : minus ? '-' : '+') + rp(Math.abs(t.amount))));
+    if (opt && opt.pick) { // mode pilih banyak: ketukan memilih, bukan membuka
+      const box = el('input', 'pickBox'), wrap = el('div', 'swipe'), mark = () => { box.checked = opt.pick.has(t.id); row.classList.toggle('picked', box.checked); };
+      box.type = 'checkbox'; box.setAttribute('aria-label', `Pilih ${title}, ${rp(Math.abs(t.amount))}`); mark();
+      box.onclick = ev => { ev.stopPropagation(); opt.toggle(t.id); mark(); }; row.onclick = () => { opt.toggle(t.id); mark(); };
+      row.classList.add('pickRow'); who.prepend(box); wrap.append(row); return wrap;
+    }
     row.onclick = () => edit(t); return ux.swipe(row, t);
   }
 
@@ -304,7 +323,7 @@
       const head = el('div', 'accHead'); head.append(Brand.badge(a.name, true)); c.append(head, el('div', 'big', rp(bal[a.id]))); return c;
     }));
     plan.renderReminders();
-    claims.renderBanner();
+    claims.renderBanner(); split.renderBanner();
     home.render();
     txPage.render();
     assets.render();
@@ -667,6 +686,7 @@
     view = v;
     // Tombol kembali browser: satu langkah per halaman
     if (v !== 'add' && v !== page) { if (!popping) try { window.history[page ? 'pushState' : 'replaceState']({ v }, ''); } catch (e) {} page = v; }
+    if (v !== 'history' && v !== 'add' && txPage) txPage.stopPick();
     if (v !== 'add') [...$('nav').children].forEach(x => x.classList.toggle('on', x.dataset.v === v));
     $('nav').classList.remove('hide');
     $('app').classList.toggle('hide', v !== 'add'); document.body.classList.toggle('modal', v === 'add');
@@ -815,7 +835,7 @@
         suggest(); plan.hint();
       } });
     plan.fillScopes();
-    ux = UX({ $, el, rp, today, store: () => store, refresh: () => render(), show, fill: t => {
+    ux = UX({ $, el, rp, today, db: () => db, store: () => store, refresh: () => render(), show, fill: t => {
       show('add'); reset(); setType(t.type); $('date').value = t.date; $('account').value = t.account_id; $('vendor').value = t.vendor || '';
       $('amount').value = t.amount.toLocaleString('id-ID'); if (t.category_id) $('category').value = t.category_id; suggest(); plan.hint();
     } });
@@ -837,7 +857,7 @@
     };
     $('logoMany').onclick = () => $('logoFiles').click();
     $('logoFiles').onchange = async () => {
-      const names = [...new Set(db.accounts.map(a => a.name).concat(history().map(t => t.vendor).filter(Boolean)))], done = [], missed = [];
+      const names = [...new Set(db.accounts.map(a => a.name).concat(db.transactions.map(t => t.vendor).filter(Boolean)))], done = [], missed = [];
       for (const file of $('logoFiles').files) {
         const hits = Brand.match(file.name, names);
         if (!hits.length) { missed.push(file.name); continue; }
@@ -860,7 +880,7 @@
     [$('draftOpen'), $('draftSheet')].forEach(n => new MutationObserver(watch).observe(n, { attributes: true, attributeFilter: ['class'] }));
     setTimeout(watch);
     Shell({ $, pick: kind => { show('add'); reset(); setType(kind); } });
-    txPage = TxPage({ $, el, rp, today, cut, db: () => db, row: txRow, exportCsv: rows => io.exportRows(rows), markPaid: list => claims.markPaid(list) });
+    txPage = TxPage({ $, el, rp, today, cut, db: () => db, row: txRow, exportCsv: rows => io.exportRows(rows), markPaid: list => claims.markPaid(list), remove: list => ux.remove(list) });
     assets = Assets({ $, el, rp, today, cut, db: () => db, store: () => store, refresh: () => render(), openAccount: id => openHistory({ account: id, range: 'all' }),
       // Harga saham diambil lewat Apps Script (GOOGLEFINANCE), hanya bila sudah tersambung
       stockPrices: async codes => { if (!loadSync()) return null; const r = await call('prices', { codes }); if (!r.ok) throw new Error(r.error); return r.harga; } });
@@ -882,13 +902,25 @@
     let added = true; try { added = !!localStorage.getItem('bukukas-emoney'); } catch (e) {}
     if (!added) ensureCard().then(() => localStorage.setItem('bukukas-emoney', '1')).catch(e => console.error(e));
     claims = Claims({ $, el, rp, today, dmy, db: () => db, store: () => store, refresh: () => render(), toast: (t, undo) => ux.toast(t, undo) });
+    split = Split({ $, el, rp, today, dmy, db: () => db, store: () => store, drafts: () => importer, leaveForm: () => { reset(); leaveForm(); }, refresh: () => render(), toast: (t, undo) => ux.toast(t, undo) });
+    $('friendPay').onclick = () => {
+      const t = editing, same = $('date').value === t.date && $('account').value === t.account_id && Ledger.parseAmount($('amount').value.trim()) === t.amount && $('vendor').value.trim() === (t.vendor || '') && $('category').value === (t.category_id || '') && $('note').value.trim() === (t.note || '');
+      if (!same) return void ($('msg').textContent = 'Ada perubahan yang belum disimpan. Ketuk Simpan dulu, lalu catat pembayarannya.');
+      split.pay(t.id);
+    };
+    $('splitOpen').onclick = () => split.open({ form: true, amount: Ledger.parseAmount($('amount').value.trim()) || 0, date: $('date').value, vendor: $('vendor').value.trim(), category_id: $('category').value, account_id: $('account').value });
     const check = Check({ $, el, rp, today, db: () => db, store: () => store, refresh: () => render(), toast: (t, undo) => ux.toast(t, undo) });
     checkDue = () => check.due(); openCheck = () => check.open(true);
     // ---- Sinkron Google Sheets ----
     let busy = false, again = false, timer = null, importer = null;
     const note = text => { $('syncMsg').textContent = text; };
+    // DEV hanya boleh bicara dengan Sheet Dev. Repo publik: yang disimpan sidik (SHA-256) alamatnya, bukan alamatnya.
+    const SHEET_DEV = 'e9585d30d372c5eff409f15368c078db8de811a8ee1a8cdfbbde9875a17afce0', NOT_DEV = 'DEV hanya boleh tersambung ke Sheet Arivo Dev.';
+    const devUrlOk = async url => !window.ARIVO_DEV || /^http:\/\/127\.0\.0\.1[:\/]/.test(url)
+      || [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url)))].map(b => b.toString(16).padStart(2, '0')).join('') === SHEET_DEV;
     const call = async (action, body) => {
       const cfg = loadSync();
+      if (!await devUrlOk(cfg.url)) throw new Error(NOT_DEV);
       // text/plain supaya Apps Script menerima tanpa preflight
       const res = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...body, action, key: cfg.key }) });
       if (!res.ok) throw new Error('server menjawab ' + res.status);
@@ -941,6 +973,7 @@
       const url = $('syncUrl').value.trim(), key = $('syncKey').value.trim();
       if (!/^https:\/\/script\.google\.com\//.test(url) && !/^http:\/\/127\.0\.0\.1[:\/]/.test(url)) return note('Alamat harus dari script.google.com.');
       if (window.ARIVO_DEV && url === window.prodSyncUrl()) return note('Itu alamat production. Pakai web app Sheet dev.');
+      if (!await devUrlOk(url)) return note(NOT_DEV);
       if (!key) return note('Isi kuncinya.');
       const old = loadSync();
       if (!old || old.url !== url) keepJson('bukukas-snapshot', null);
@@ -981,10 +1014,12 @@
     }
     $('syncOff').onclick = () => { keepJson('bukukas-sync', null); keepJson('bukukas-snapshot', null); $('syncUrl').value = $('syncKey').value = ''; note('Sambungan diputus. Data di perangkat ini tetap ada.'); };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { catchUp(); syncNow(); } });
+    const wrong = loadSync();
+    if (wrong) devUrlOk(wrong.url).then(ok => { if (ok) return; keepJson('bukukas-sync', null); keepJson('bukukas-snapshot', null); note(NOT_DEV); ux.toast('Sambungan DEV diputus karena bukan ke Sheet Arivo Dev. Data asli aman.', null, 15000); });
     setTimeout(syncNow, 300);
     Phone({ $, el, config: loadSync, online: () => syncNow() });
     const discard = sources => { if (sources.length && loadSync()) call('rejectDrafts', { sumber: sources }).catch(e => note('Gagal membuang draf di server: ' + e.message)); };
-    importer = Importer({ $, el, ensureCard, discard, db: () => db, store: () => store, history, refresh: () => render() });
+    importer = Importer({ $, el, ensureCard, discard, split: seed => split.open(seed), settle: (id, x) => split.settle(id, x), dmy, db: () => db, store: () => store, history, refresh: () => render() });
     $('login').classList.add('hide'); $('rMonth').value = thisPeriod(); show('home');
     if (damaged) ux.toast(loadSync() ? 'Data di perangkat ini rusak. Mengambil ulang dari Google Sheets.' : 'Data di perangkat ini rusak dan tidak terbaca. Pulihkan dari cadangan di Settings > Impor & ekspor data.', null, 15000);
     $('types').replaceChildren(...Object.entries(TYPES).filter(([t]) => t !== 'save').map(([t, label]) => {
@@ -1004,9 +1039,8 @@
   $('amount').oninput = () => { suggest(); plan.hint(); };
   $('claim').onchange = () => { claimFields(); plan.hint(); };
   $('cancel').onclick = () => { reset(); $('msg').textContent = ''; leaveForm(); };
-  $('del').onclick = async () => { // dua kali ketuk untuk menghapus
-    if ($('del').textContent === 'Hapus') return void ($('del').textContent = 'Ketuk lagi untuk menghapus');
-    try { const gone = editing; await ux.remove(gone); reset(); leaveForm(); } catch (e) { $('msg').textContent = 'Gagal menghapus: ' + e.message; }
+  $('del').onclick = async () => { // konfirmasinya di ux.remove
+    try { if (await ux.remove([editing])) { reset(); leaveForm(); } } catch (e) { $('msg').textContent = 'Gagal menghapus: ' + e.message; }
   };
   let sureDate = '';
   $('form').onsubmit = async ev => {
