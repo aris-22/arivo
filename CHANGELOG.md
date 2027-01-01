@@ -1,5 +1,16 @@
 # Riwayat perubahan
 
+## 1.15.2 (1 Jan 2027)
+
+- Form catat baru: nominal bisa dihitung (25.000+20.000), kategori berupa ikon, dan akun awal BTN. Di HP bagian atasnya diam dan area bawahnya berganti isi.
+- Patungan bagi rata bisa langsung dari form.
+- Budget: pos yang perlu perhatian tampil di atas, dan kartu anggaran bisa diketuk untuk melihat transaksi atau mengubah nominalnya.
+- Jatah harian memakai rumus yang sama di Beranda, Budget, dan Reports, dan mengikuti batas 50/30/20 bila anggaran total kosong.
+- Reports: garis batas dan perkiraan belanja, dan tanggal di kalender bisa diketuk.
+- Filter History berupa pop-up, dan tombol + selalu terlihat di tengah.
+- Tombol kembali menutup form, bukan keluar dari Arivo. Isian yang belum disimpan bisa dilanjutkan.
+- Tampilan tidak bisa di-zoom di iPhone dan iPad.
+
 ## 1.12.0 (29 Des 2026)
 
 - Hapus transaksi kini selalu minta konfirmasi, termasuk saat baris digeser.

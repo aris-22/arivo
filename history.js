@@ -102,13 +102,12 @@ window.TxPage = function (ctx) {
     $('range').textContent = f.range === 'period' ? '' : rangeText;
     $('txNext').disabled = f.shift >= 0;
     chips();
-    if (document.activeElement !== catInput) catInput.value = nameOf(ctx.db().categories, f.category);
-    catSuggest();
+    showCat();
     rows = filter();
     const ids = new Set(rows.map(t => t.id)), summed = Ledger.summaryTxs(ctx.db()).filter(t => ids.has(t.id));
     const total = type => summed.filter(t => t.type === type).reduce((a, t) => a + t.amount, 0), income = total('income'), expense = total('expense');
     $('sumIn').textContent = rp(income); $('sumOut').textContent = rp(expense); $('sumNet').textContent = rp(income - expense); if (window.fitNums) window.fitNums();
-    $('searchInfo').textContent = `${rows.length} transaksi`;
+    $('searchInfo').textContent = `${rows.length} transaksi`; $('fDone').textContent = rows.length ? `Lihat ${rows.length} transaksi` : 'Tidak ada yang cocok';
     // Rekap talangan kantor: yang menunggu dan yang sudah diganti, dengan tombol tandai sekaligus
     const recap = $('claimRecap'), claimOn = f.type === 'claim';
     recap.classList.toggle('hide', !claimOn);
@@ -165,35 +164,22 @@ window.TxPage = function (ctx) {
     };
     return b;
   }));
-  const catInput = $('fCatQ');
   function usedCats() {
     const db = ctx.db(), used = new Set(db.transactions.map(t => t.category_id));
     return db.categories.filter(c => used.has(c.id)).sort((a, b) => a.name.localeCompare(b.name));
   }
-  function catSuggest() {
-    const box = $('catSuggest');
-    if (document.activeElement !== catInput) { box.replaceChildren(); return; }
-    const q = catInput.value.trim().toLowerCase();
-    const list = usedCats().filter(c => c.name.toLowerCase().includes(q)).slice(0, 12);
-    box.replaceChildren(...(list.length ? list.map(c => {
-      const b = el('button', '', c.name + (c.kind === 'income' ? ' · masuk' : ' · keluar'));
-      b.type = 'button'; b.onmousedown = e => e.preventDefault(); b.onclick = () => pickCat(c.id); return b;
-    }) : [el('span', 'mute', 'Tidak ada kategori cocok')]));
+  // Filter kategori memakai daftar yang sama dengan form; hanya kategori yang pernah dipakai
+  function showCat() {
+    const P = ctx.pilih, list = usedCats(), of = kind => P.often(list.filter(c => c.kind === kind).map(P.catItem), t => t.type === kind ? 1 : 0), out = of('expense'), income = of('income');
+    const items = f.type === 'income' ? income.concat(out) : out.concat(income), set = id => { f.category = id === 'semua' || id === f.category ? '' : id; limit = 100; render(); }; // ketuk lagi untuk melepas
+    const all = { id: 'semua', name: 'Semua kategori', group: '', icon: () => el('span', 'pickIcon', '⋯') };
+    P.tiles($('fCatTiles'), items, f.category, 4, set, () => P.open({ title: 'Filter kategori', value: f.category || 'semua', groups: [['', [all]], ['Keluar', out], ['Masuk', income]], pick: id => { if (id !== f.category) set(id); } }));
   }
-  function pickCat(id) { f.category = id; catInput.value = nameOf(ctx.db().categories, id); catInput.blur(); limit = 100; render(); }
-  catInput.oninput = () => { f.category = ''; limit = 100; render(); };
-  catInput.onblur = () => {
-    const typed = catInput.value.trim().toLowerCase(), was = f.category, shown = catInput.value;
-    const hit = usedCats().find(c => c.name.toLowerCase() === typed);
-    if (hit) f.category = hit.id; else if (!typed) f.category = ''; else if (!f.category) catInput.value = '';
-    catInput.value = nameOf(ctx.db().categories, f.category);
-    if (f.category !== was || catInput.value !== shown) render(); else catSuggest();
-  };
   for (const [key, id] of Object.entries(FIELDS)) $(id).oninput = $(id).onchange = () => { if (f[key] === $(id).value) return; f[key] = $(id).value; limit = 100; render(); }; // tanpa perubahan tidak digambar ulang, supaya ketukan pertama tidak hilang
   $('txPrev').onclick = () => { f.shift--; limit = 100; render(); };
   $('txNext').onclick = () => { if (f.shift < 0) { f.shift++; limit = 100; render(); } };
-  $('filterBtn').onclick = () => { const open = $('filterBox').classList.toggle('hide'); $('filterBtn').setAttribute('aria-expanded', !open); };
+  $('filterBtn').onclick = () => $('filterSheet').classList.remove('hide');
   $('fReset').onclick = () => { f = EMPTY(); limit = 100; render(); };
   $('txCsv').onclick = () => ctx.exportCsv(rows);
-  return { render, stopPick, open: preset => { pick = null; f = Object.assign(EMPTY(), preset); limit = 100; $('filterBox').classList.add('hide'); } };
+  return { render, stopPick, open: preset => { pick = null; f = Object.assign(EMPTY(), preset); limit = 100; $('filterSheet').classList.add('hide'); } };
 };
