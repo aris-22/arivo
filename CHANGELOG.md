@@ -1,5 +1,12 @@
 # Riwayat perubahan
 
+## 1.17.2 (3 Jan 2027)
+
+- Budget: angka di tiap kartu diberi keterangan Sisa, Lewat, atau Terkumpul, dan batasnya selalu tampil.
+- Budget: kartu Tabungan menampilkan jumlah yang sudah ditabung, kekurangannya ada di bawahnya.
+- Budget: "Sisa untuk belanja" menyebut tagihan yang sudah dikurangkan.
+- Bilah jam di atas mengikuti warna latar.
+
 ## 1.17.1 (2 Jan 2027)
 
 - Tampilan baru di semua halaman: Home, History, Assets, Bills, Budget, Reports, dan form catat.

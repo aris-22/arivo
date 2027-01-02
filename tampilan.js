@@ -249,7 +249,7 @@ window.Halaman = (() => {
     });
     const edit = [...document.querySelectorAll('#goalList .budget')].map(c => c.querySelectorAll('.actions button'));
     const goals = d.goals.map((g, i) => ({ g, have: L.goalSaved(g, d.accounts, d.transactions), edit: () => edit[i][0].click(), put: () => { const from = F.accs.find(a => a.id !== g.account_id); add('transfer', { acc: from && from.id, to: g.account_id }); } }));
-    const cap = F.safe.budget; return { F, rows, goals, cap, free: cap ? cap.amount - F.safe.spent - (F.safe.capBills || 0) : F.safe.perDay * F.left, time: rows.find(r => r.x.time) ? rows.find(r => r.x.time).x.time : 0, low: rows.filter(r => r.bad || r.warn) };
+    const cap = F.safe.budget; return { F, rows, goals, cap, free: cap ? cap.amount - F.safe.spent - (F.safe.capBills || 0) : F.safe.perDay * F.left, bills: cap ? F.safe.capBills || 0 : F.safe.bills, time: rows.find(r => r.x.time) ? rows.find(r => r.x.time).x.time : 0, low: rows.filter(r => r.bad || r.warn) };
   }
   const planBtns = () => el('section', 'gs two', btn('gbig', click('budgetAdd'), 'Atur anggaran'), btn('gbig', click('ruleAdd'), 'Bagi 50/30/20'));
   function rep() {
@@ -284,8 +284,8 @@ window.Halaman = (() => {
   P.budget = S => {
     const t = dyn(), g1 = dyn('kgrid'), g = dyn('kst');
     return { a: [t, el('section', 'gs', head('Budgets'), g1), planBtns()], b: [el('section', 'gs', head('Savings Goals', 'Tambah target', click('goalAdd')), g)], fill() {
-      const p = plan(); put(t, dark('Sisa untuk belanja', rp(p.free), p.cap ? bar(p.F.safe.spent / p.cap.amount, 'lime') : null, el('div', 'gh', el('small', '', `${rp(p.F.safe.perDay)} per hari`), el('small', '', `${p.F.left} hari lagi`))));
-      put(g1, p.rows.map(r => { const m = el('b', 'mk'), q = bar(r.r, r.bad ? 'over' : r.warn ? 'warn' : ''); if (r.x.time) { m.style.left = r.x.time * 100 + '%'; q.append(m); } return btn('ktile' + (r.bad ? ' bad' : ''), r.go, el('span', 'bt', r.ic(), el('span', '', r.name)), el('b', 'num', (r.left < 0 ? '−' : '') + rp(Math.abs(r.left))), q, el('small', r.bad || r.warn ? 'soon' : '', r.bad || r.warn || r.save ? r.say : `dari ${short(r.b.amount)}`)); }), p.rows.length ? null : el('p', 'ghint', 'Belum ada anggaran.'));
+      const p = plan(); put(t, dark('Sisa untuk belanja', rp(p.free), p.cap ? bar(p.F.safe.spent / p.cap.amount, 'lime') : null, el('div', 'gh', el('small', '', `${rp(p.F.safe.perDay)} per hari`), el('small', '', `${p.F.left} hari lagi`)), p.bills ? el('small', 'kbill', `Sudah dikurangi tagihan ${rp(p.bills)}`) : null));
+      put(g1, p.rows.map(r => { const m = el('b', 'mk'), q = bar(r.r, r.bad ? 'over' : r.warn ? 'warn' : ''); if (r.x.time) { m.style.left = r.x.time * 100 + '%'; q.append(m); } return btn('ktile' + (r.bad ? ' bad' : ''), r.go, el('span', 'bt', r.ic(), el('span', '', r.name)), el('small', 'klab', r.save ? 'Terkumpul' : r.left < 0 ? 'Lewat' : 'Sisa'), el('b', 'num', (r.save && r.x.used < 0 ? '−' : '') + rp(Math.abs(r.save ? r.x.used : r.left))), q, el('small', '', r.save ? r.say : `dari ${short(r.b.amount)}`), (r.bad || r.warn) && r.left >= 0 ? el('small', 'soon', r.say) : null); }), p.rows.length ? null : el('p', 'ghint', 'Belum ada anggaran.'));
       put(g, p.goals.map(x => el('div', 'kgoal', el('b', '', x.g.name), el('span', 'num', x.g.target ? `${rp(x.have)} dari ${rp(x.g.target)}` : rp(x.have)), bar(x.g.target ? x.have / x.g.target : 0), el('span', 'num kp', x.g.target ? pct(x.have, x.g.target) + '%' : ''), el('div', 'kacts lite two2', kb('k1', 'Setor', x.put), kb('', 'Ubah', x.edit)))), p.goals.length ? null : el('p', 'ghint', 'Belum ada target tabungan.'));
     } };
   };

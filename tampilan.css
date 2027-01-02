@@ -179,3 +179,5 @@ html[data-gaya=kartu][data-theme=dark] .gp .wc:not(.near) .wh small{color:#b9bfb
 .gp .k1r .gi,.prev .k1r .gi{width:34px;height:34px;flex:none}.k1r .gi .brand{width:34px!important;height:34px!important;border-radius:9px!important;background:#fff!important;padding:3px;box-shadow:0 1px 3px #0004;overflow:hidden;display:grid;place-items:center}.k1r .gi img{width:100%;height:100%;object-fit:contain;display:block}
 #gaya .kacc.mk .gi:has(img){position:absolute;right:10px;top:9px;width:26px;height:26px}#gaya .kacc.mk .gi .brand{width:26px!important;height:26px!important;border-radius:7px!important;background:#fff!important;padding:2px;overflow:hidden;display:grid;place-items:center}#gaya .kacc.mk .gi img{width:100%;height:100%;object-fit:contain;display:block}#gaya .kacc.mk:has(.gi img)>span:not(.mk0):not(.gi){padding-right:32px}
 .gpanel .two.satu{grid-template-columns:1fr}.gpanel .gbig[hidden]{display:none}
+#gaya .kbill,.gp .kcard .kbill{display:block;margin-top:8px}
+.ktile .klab{margin-bottom:-4px}
